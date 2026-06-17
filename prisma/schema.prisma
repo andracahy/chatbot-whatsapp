@@ -1,0 +1,80 @@
+// Schema database — PostgreSQL + Prisma
+// Catatan: session Baileys disimpan di DB (BUKAN file), sesuai best practice v7.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Admin dashboard. MVP: single admin (di-seed).
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+enum BotRole {
+  SALES
+  SUPPORT
+  ADMIN
+  SALES_INTERNAL
+}
+
+enum BotStatus {
+  DISCONNECTED // belum/terputus, belum ada session
+  CONNECTING   // sedang proses connect
+  QR           // menunggu scan QR
+  CONNECTED    // tersambung ke WhatsApp
+  LOGGED_OUT   // logout dari sisi WA, perlu scan ulang
+}
+
+model Bot {
+  id          String    @id @default(cuid())
+  name        String
+  role        BotRole
+  phoneNumber String?
+  status      BotStatus @default(DISCONNECTED)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  session    BotSession?
+  signalKeys BotSignalKey[]
+  aiConfig   BotAiConfig?
+}
+
+// Creds Baileys (1 row per bot). Value di-serialize pakai BufferJSON.
+model BotSession {
+  botId     String   @id
+  creds     Json
+  updatedAt DateTime @updatedAt
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+}
+
+// Signal keys generik mengikuti SignalDataTypeMap (v7-ready: session, pre-key,
+// sender-key, app-state-sync-key/version, sender-key-memory, lid-mapping,
+// device-list, tctoken). Tidak hardcode tipe.
+model BotSignalKey {
+  botId String
+  type  String // kategori key (SignalDataTypeMap)
+  keyId String // id di dalam kategori
+  value Json
+  bot   Bot    @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@id([botId, type, keyId])
+}
+
+// Layer 0: konfigurasi AI per-bot (fondasi balasan AI).
+model BotAiConfig {
+  botId        String  @id
+  enabled      Boolean @default(false)
+  provider     String  @default("openwebui")
+  model        String?
+  systemPrompt String?
+  temperature  Float   @default(0.7)
+  bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+}

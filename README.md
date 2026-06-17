@@ -1,36 +1,104 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WA Bot Manager
 
-## Getting Started
+Manajemen **multiple bot WhatsApp** (Baileys) dengan dashboard realtime. Buat bot
+→ QR muncul realtime → scan → langsung tampil "Terhubung" tanpa reload.
 
-First, run the development server:
+Dirancang dengan **fondasi AI berlapis** (Layered Stack) supaya balasan AI bisa
+ditambahkan tanpa mengubah call site.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Stack
+
+- **Next.js 16** (App Router) + React 19 + Tailwind v4
+- **Baileys v7** (`@whiskeysockets/baileys`) — engine WhatsApp
+- **Socket.IO** — push QR & status realtime
+- **PostgreSQL + Prisma 6** — user, bot, session, signal keys, config AI
+- **Custom server** (`server.ts`) — membungkus Next + Socket.IO + BotManager dalam 1 proses
+- **OpenWebUI** sebagai AI provider (OpenAI-compatible) untuk MVP
+
+> Catatan runner: Baileys v7 menarik dependency ESM-only `whatsapp-rust-bridge`
+> yang gagal di-resolve loader `tsx`. Karena itu custom server **tidak** dijalankan
+> via tsx, melainkan di-bundle `esbuild` (node_modules external) lalu dijalankan
+> `node .server-dist/server.mjs` — Node ESM native me-resolve baileys dengan benar.
+> Lihat `scripts/esbuild-server.mjs`.
+
+## Arsitektur Layered AI (fondasi balasan AI)
+
+| Layer | Implementasi | Status |
+|---|---|---|
+| **L0 Gateway/Drivers** | `src/lib/ai/ai-service.ts` — facade tunggal, provider pluggable | ✅ |
+| L1 Reactive Features | `generateReply()` (balasan chat) | fondasi siap |
+| L2 Retrieval (RAG) | pgvector (slot disiapkan) | 🔜 |
+| L3 Agent Surface | tools/MCP per bot | 🔜 |
+| **L4 Security** | `src/lib/ai/security.ts` — fence teks user sebagai data, scrub output | ✅ prinsip |
+| L5 Proactive | insights/detector | 🔜 |
+
+**Prinsip:** semua panggilan AI lewat `AiService` (choke point). Ganti provider /
+tambah RAG / hardening cukup di L0 — handler pesan tidak berubah.
+
+## Struktur
+
+```
+server.ts                     # bootstrap: Next + Socket.IO + BotManager
+prisma/schema.prisma          # User, Bot, BotSession, BotSignalKey, BotAiConfig
+src/
+  lib/
+    ai/                       # Layer 0: facade + provider OpenWebUI + security
+    baileys/
+      auth-state.ts           # usePostgresAuthState (session di DB, bukan file)
+      bot-manager.ts          # Map<botId, socket>, reconnect, QR, logout
+    realtime.ts               # emitter Socket.IO (singleton di globalThis)
+    db.ts / auth.ts / session.ts
+  app/
+    login/  dashboard/        # halaman
+    api/auth/  api/bots/      # endpoint
+  components/                 # dashboard-client, bot-card, qr-modal, status-badge
+  proxy.ts                    # proteksi route (Next 16 "proxy", eks-middleware)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Menjalankan (lokal, dev)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Siapkan PostgreSQL (mis. via Docker):
+   ```bash
+   docker run -d --name wabot-pg -e POSTGRES_USER=wabot -e POSTGRES_PASSWORD=wabot \
+     -e POSTGRES_DB=wabot -p 5432:5432 postgres:16-alpine
+   ```
+2. Copy env & sesuaikan:
+   ```bash
+   cp .env.example .env
+   ```
+   Wajib di-set: `DATABASE_URL`, `AUTH_SECRET` (≥32 char), `ADMIN_EMAIL`,
+   `ADMIN_PASSWORD`, dan kredensial OpenWebUI.
+3. Migrasi + seed admin:
+   ```bash
+   npm run db:migrate      # buat tabel
+   npm run db:seed         # buat akun admin dari .env
+   ```
+4. Jalankan:
+   ```bash
+   npm run dev             # http://localhost:8080
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy (Synology Container Manager / Docker)
 
-## Learn More
+```bash
+cp .env.example .env       # isi nilai produksi
+docker compose up -d --build
+```
 
-To learn more about Next.js, take a look at the following resources:
+- `docker-compose.yml` menjalankan **app + postgres**.
+- Startup container otomatis: `prisma migrate deploy` → `prisma db seed` → start.
+- Akses di port `8080`. Untuk Cloudways/VPS, compose yang sama bisa dipakai.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## MVP yang sudah jalan
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- ✅ Login admin (single admin, di-seed)
+- ✅ Dashboard daftar bot + status realtime
+- ✅ Buat bot (nama + role: Sales / Support / Admin / Sales Internal)
+- ✅ QR muncul realtime saat bot dibuat → scan → status "Terhubung" otomatis
+- ✅ Hubungkan ulang & hapus bot
+- ✅ Fondasi L0 AI (OpenWebUI) siap dipakai untuk balasan
 
-## Deploy on Vercel
+## Belum termasuk (next)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Kirim/terima & auto-reply pesan (pakai `AiService.generateReply`), RAG (L2),
+multi-user RBAC, pairing code.
