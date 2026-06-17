@@ -1,0 +1,29 @@
+# Dev: HANYA Postgres. App dijalankan lokal via `npm run dev` (hot reload).
+# Port 5433 di host (5432 dipakai container lain di mesin ini).
+# Pakai:  docker compose -f docker-compose.dev.yml up -d
+#
+# `name` WAJIB eksplisit: tanpa ini compose memakai nama folder sebagai project
+# dan bisa menghancurkan container project lain yang kebetulan satu nama project.
+name: wabot-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wabot-pg
+    environment:
+      POSTGRES_USER: wabot
+      POSTGRES_PASSWORD: wabot
+      POSTGRES_DB: wabot
+    ports:
+      - "5433:5432"
+    volumes:
+      - wabot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wabot -d wabot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  wabot_pgdata:

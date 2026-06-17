@@ -1,5 +1,8 @@
 # Synology Container Manager / Docker. Variabel diambil dari .env (substitusi
 # otomatis docker compose). Portable langsung ke Cloudways/VPS.
+#
+# `name` eksplisit agar project terisolasi (jangan andalkan nama folder).
+name: wabot
 
 services:
   postgres:
