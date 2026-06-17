@@ -29,7 +29,7 @@ services:
       DATABASE_URL: postgresql://wabot:wabot@postgres:5432/wabot?schema=public
       NODE_ENV: production
       PORT: 8080
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       AUTH_SECRET: ${AUTH_SECRET}
       AI_PROVIDER: ${AI_PROVIDER}

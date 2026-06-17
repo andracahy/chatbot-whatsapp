@@ -27,7 +27,11 @@
   `/login`.
 - **API routes BUKAN di matcher proxy** → tiap route terproteksi cek sendiri via
   `getSessionUserId()`. (proxy hanya jaga halaman.)
-- **Single admin di-seed** dari `ADMIN_EMAIL/PASSWORD` (upsert, idempotent).
+- **Login pakai `username`** (bukan email). Field `User.username` unik. Lookup di
+  login route by username.
+- **Single admin di-seed** dari `ADMIN_USERNAME` (default "admin") + `ADMIN_PASSWORD`
+  (upsert, idempotent).
+- `AUTH_SECRET` di-generate random (`crypto.randomBytes(48).toString('base64url')`).
 
 ## Area Berisiko
 - Kalau menambah route API terproteksi baru, JANGAN lupa `getSessionUserId()` —

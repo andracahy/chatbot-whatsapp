@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth";
 
 const schema = z.object({
-  email: z.string().email(),
+  username: z.string().min(1),
   password: z.string().min(1),
 });
 
@@ -19,11 +19,11 @@ export async function POST(req: Request) {
   }
 
   const user = await prisma.user.findUnique({
-    where: { email: parsed.data.email },
+    where: { username: parsed.data.username },
   });
   if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
     return NextResponse.json(
-      { error: "Email atau password salah" },
+      { error: "Username atau password salah" },
       { status: 401 },
     );
   }

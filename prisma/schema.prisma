@@ -13,7 +13,7 @@ datasource db {
 // Admin dashboard. MVP: single admin (di-seed).
 model User {
   id           String   @id @default(cuid())
-  email        String   @unique
+  username     String   @unique
   passwordHash String
   createdAt    DateTime @default(now())
 }

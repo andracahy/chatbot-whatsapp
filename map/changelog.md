@@ -2,6 +2,26 @@
 
 ---
 
+## 2026-06-17 — Login pakai username (bukan email)
+
+**Trigger**: Permintaan user — login cukup username + password.
+
+**Yang diubah**:
+- `User.email` → `User.username` (migrasi `rename_email_to_username`, RENAME COLUMN
+  non-destruktif + rename unique index).
+- Login route (zod + lookup), UI login (field username), seed (`ADMIN_USERNAME`,
+  default "admin"), `.env`/`.env.example`, `docker-compose.yml`.
+- `AUTH_SECRET` di-generate random (base64url 48 byte).
+- Admin baru: username `admin`. Terverifikasi: login OK + WhatsApp tersambung.
+
+**File `map/` diupdate**: `modules/auth-session.md`, `modules/api-routes.md`,
+`architecture/stack.md`.
+
+**Catatan**: `prisma migrate dev`/`reset` butuh interaktif/konsen di lingkungan ini
+→ pakai migrasi manual (RENAME) + `migrate deploy`.
+
+---
+
 ## 2026-06-17 — Inisialisasi project + fondasi MVP + map
 
 **Trigger**: Build awal project WA Bot Manager dari nol (greenfield) + permintaan

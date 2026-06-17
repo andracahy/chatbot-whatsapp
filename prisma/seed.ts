@@ -6,19 +6,19 @@ import { hashPassword } from "../src/lib/auth";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL;
+  const username = process.env.ADMIN_USERNAME ?? "admin";
   const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) {
-    throw new Error("ADMIN_EMAIL & ADMIN_PASSWORD wajib di-set di .env");
+  if (!password) {
+    throw new Error("ADMIN_PASSWORD wajib di-set di .env");
   }
   const passwordHash = await hashPassword(password);
   await prisma.user.upsert({
-    where: { email },
-    create: { email, passwordHash },
+    where: { username },
+    create: { username, passwordHash },
     update: { passwordHash },
   });
   // eslint-disable-next-line no-console
-  console.log(`Admin di-seed: ${email}`);
+  console.log(`Admin di-seed: ${username}`);
 }
 
 main()

@@ -14,7 +14,7 @@
 ## Kontrak penting
 | Endpoint | Body | Sukses | Auth |
 |---|---|---|---|
-| login | `{email,password}` (zod) | 200 + cookie | publik |
+| login | `{username,password}` (zod) | 200 + cookie | publik |
 | bots POST | `{name, role}` (zod, role enum) | 201 `{bot}` + trigger `connect()` | cookie |
 | bots GET | — | 200 `{bots: [...aiConfig]}` | cookie |
 | bots/[id] DELETE | — | 200; `deleteBot` (cascade) | cookie |

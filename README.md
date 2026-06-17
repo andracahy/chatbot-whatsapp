@@ -66,8 +66,10 @@ src/
    ```bash
    cp .env.example .env
    ```
-   Wajib di-set: `DATABASE_URL`, `AUTH_SECRET` (≥32 char), `ADMIN_EMAIL`,
-   `ADMIN_PASSWORD`, dan kredensial OpenWebUI.
+   Wajib di-set: `DATABASE_URL`, `AUTH_SECRET` (≥32 char, generate acak:
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`),
+   `ADMIN_USERNAME` (default `admin`), `ADMIN_PASSWORD`, dan kredensial OpenWebUI.
+   Login dashboard pakai **username + password**.
 3. Migrasi + seed admin:
    ```bash
    npm run db:migrate      # buat tabel

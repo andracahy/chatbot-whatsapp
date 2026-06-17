@@ -29,5 +29,6 @@ Node ESM native me-resolve baileys dengan benar. Lihat `decisions/001`.
 - Baileys **^7.0.0-rc13**.
 
 ## Env penting (`.env`)
-`DATABASE_URL`, `AUTH_SECRET` (≥32 char), `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
-`OPENWEBUI_BASE_URL`, `OPENWEBUI_API_KEY`, `AI_DEFAULT_MODEL`, `PORT` (default 8080).
+`DATABASE_URL`, `AUTH_SECRET` (≥32 char, random), `ADMIN_USERNAME` (default "admin"),
+`ADMIN_PASSWORD`, `OPENWEBUI_BASE_URL`, `OPENWEBUI_API_KEY`, `AI_DEFAULT_MODEL`,
+`PORT` (default 8080).
