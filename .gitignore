@@ -44,3 +44,6 @@ next-env.d.ts
 
 # custom server bundle
 .server-dist
+
+# media & data lokal
+/data

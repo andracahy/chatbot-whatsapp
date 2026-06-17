@@ -9,7 +9,9 @@ import QRCode from "qrcode";
 import pino from "pino";
 import { prisma } from "@/lib/db";
 import { usePostgresAuthState } from "@/lib/baileys/auth-state";
+import { persistMessage } from "@/lib/baileys/message-store";
 import type { RealtimeEmitter } from "@/lib/realtime";
+import { toConversationView, toMessageView } from "@/lib/types";
 import type { BotStatus } from "@prisma/client";
 
 const logger = pino({
@@ -58,12 +60,16 @@ export class BotManager {
         auth: state,
         logger,
         browser: Browsers.ubuntu("Chrome"),
-        syncFullHistory: false,
+        // true: emulasi desktop -> WhatsApp kirim riwayat chat lama via
+        // messaging-history.set (best-effort). Wajib true di v7 agar history
+        // tidak di-drop diam-diam.
+        syncFullHistory: true,
       });
       this.sockets.set(botId, sock);
       this.intentionalClose.delete(botId);
 
       sock.ev.on("creds.update", saveCreds);
+      this.registerMessageHandlers(botId, sock);
 
       sock.ev.on("connection.update", async (update) => {
         const { connection, lastDisconnect, qr } = update;
@@ -103,6 +109,52 @@ export class BotManager {
     } finally {
       this.starting.delete(botId);
     }
+  }
+
+  // Catat pesan live + riwayat. Pisah dari connection.update agar rapi.
+  private registerMessageHandlers(botId: string, sock: WASocket): void {
+    // Pesan live (masuk & keluar). Download media untuk yang baru.
+    sock.ev.on("messages.upsert", async ({ messages }) => {
+      for (const msg of messages) {
+        try {
+          const saved = await persistMessage({
+            botId,
+            msg,
+            sock,
+            downloadMedia: true,
+          });
+          if (saved) {
+            this.emitter.emitMessage(
+              toConversationView(saved.conversation),
+              toMessageView(saved.message),
+            );
+          }
+        } catch (err) {
+          logger.error({ err, botId }, "gagal catat pesan live");
+        }
+      }
+    });
+
+    // Riwayat lama (best-effort). Tanpa download media (hemat storage).
+    sock.ev.on("messaging-history.set", async ({ messages }) => {
+      for (const msg of messages) {
+        try {
+          await persistMessage({ botId, msg, downloadMedia: false });
+        } catch (err) {
+          logger.error({ err, botId }, "gagal catat pesan history");
+        }
+      }
+    });
+  }
+
+  /** Kirim pesan teks (balas manual dari dashboard). */
+  async sendText(botId: string, toJid: string, text: string): Promise<void> {
+    const sock = this.sockets.get(botId);
+    if (!sock) {
+      throw new Error("Bot tidak online");
+    }
+    // Hasil kirim akan kembali via messages.upsert (fromMe) -> tercatat otomatis.
+    await sock.sendMessage(toJid, { text });
   }
 
   private async handleClose(

@@ -1,10 +1,12 @@
 import type { Server as SocketIOServer } from "socket.io";
 import type { BotStatus } from "@prisma/client";
+import type { ConversationView, MessageView } from "@/lib/types";
 
 // Abstraksi emitter realtime supaya BotManager tidak terikat ke Socket.IO.
 export interface RealtimeEmitter {
   emitQr(botId: string, qrDataUrl: string): void;
   emitStatus(botId: string, status: BotStatus): void;
+  emitMessage(conversation: ConversationView, message: MessageView): void;
 }
 
 // Holder io di globalThis (konsisten lintas custom server + API routes).
@@ -19,7 +21,7 @@ export function getIo(): SocketIOServer | undefined {
 }
 
 // Emitter berbasis Socket.IO. MVP single-admin: broadcast global, payload
-// memuat botId sehingga frontend bisa filter sesuai halaman.
+// memuat botId/conversationId sehingga frontend bisa filter sesuai halaman.
 export function createSocketEmitter(io: SocketIOServer): RealtimeEmitter {
   return {
     emitQr(botId, qrDataUrl) {
@@ -27,6 +29,11 @@ export function createSocketEmitter(io: SocketIOServer): RealtimeEmitter {
     },
     emitStatus(botId, status) {
       io.emit("bot:status", { botId, status });
+    },
+    emitMessage(conversation, message) {
+      // Update daftar percakapan + thread aktif secara realtime.
+      io.emit("conversation:upsert", { conversation });
+      io.emit("message:new", { message });
     },
   };
 }

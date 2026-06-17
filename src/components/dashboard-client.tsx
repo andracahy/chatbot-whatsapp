@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { BotRole, BotStatus } from "@prisma/client";
 import { ROLE_LABELS, type BotView } from "@/lib/types";
@@ -117,12 +118,20 @@ export default function DashboardClient({
       <header className="border-b border-zinc-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <h1 className="text-lg font-semibold text-zinc-900">WA Bot Manager</h1>
-          <button
-            onClick={onLogout}
-            className="text-sm font-medium text-zinc-500 hover:text-zinc-900"
-          >
-            Keluar
-          </button>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/dashboard/chat"
+              className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+            >
+              Percakapan
+            </Link>
+            <button
+              onClick={onLogout}
+              className="text-sm font-medium text-zinc-500 hover:text-zinc-900"
+            >
+              Keluar
+            </button>
+          </div>
         </div>
       </header>
 

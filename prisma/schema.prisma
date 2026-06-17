@@ -42,9 +42,10 @@ model Bot {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  session    BotSession?
-  signalKeys BotSignalKey[]
-  aiConfig   BotAiConfig?
+  session       BotSession?
+  signalKeys    BotSignalKey[]
+  aiConfig      BotAiConfig?
+  conversations Conversation[]
 }
 
 // Creds Baileys (1 row per bot). Value di-serialize pakai BufferJSON.
@@ -77,4 +78,68 @@ model BotAiConfig {
   systemPrompt String?
   temperature  Float   @default(0.7)
   bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
+}
+
+enum ConversationType {
+  DIRECT // chat 1-1 dengan customer
+  GROUP // chat grup
+}
+
+enum MessageDirection {
+  INBOUND // masuk (dari customer/grup)
+  OUTBOUND // keluar (dari bot/agent)
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  STICKER
+  OTHER
+}
+
+// Satu percakapan = 1 chat WA (customer atau grup) pada 1 bot.
+model Conversation {
+  id              String           @id @default(cuid())
+  botId           String
+  remoteJid       String // JID chat: nomor@s.whatsapp.net atau grup@g.us
+  type            ConversationType
+  name            String? // pushName customer / subject grup
+  lastMessageAt   DateTime?
+  lastMessageText String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  bot      Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([botId, remoteJid])
+  @@index([botId, lastMessageAt])
+}
+
+// Satu pesan dalam percakapan. Idempotent via (botId, waMessageId) untuk dedup
+// antara live (messages.upsert) dan history sync (messaging-history.set).
+model Message {
+  id             String           @id @default(cuid())
+  conversationId String
+  botId          String
+  waMessageId    String // key.id dari WhatsApp
+  direction      MessageDirection
+  fromMe         Boolean
+  senderJid      String? // grup: participant; direct: pengirim
+  senderName     String?
+  type           MessageType      @default(TEXT)
+  text           String? // body atau caption
+  mediaPath      String? // path file media (relatif ke MEDIA_DIR), null jika tak diunduh
+  mediaMime      String?
+  mediaName      String? // nama file (dokumen)
+  timestamp      DateTime
+  createdAt      DateTime         @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([botId, waMessageId])
+  @@index([conversationId, timestamp])
 }

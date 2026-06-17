@@ -2,6 +2,37 @@
 
 ---
 
+## 2026-06-17 — Chat logging (catat percakapan customer/bot/grup)
+
+**Trigger**: Permintaan user — halaman chat untuk mencatat semua percakapan,
+bisa balas manual, download media, dan sync riwayat lama jika memungkinkan.
+
+**Yang dibangun**:
+- Model `Conversation` + `Message` (+ enums) — migrasi `add_chat_logging`
+  (dibuat via `prisma migrate diff` karena migrate dev interaktif).
+- `message-store.ts` (`persistMessage`, idempotent, dipakai live & history).
+- `media.ts` (simpan file ke `MEDIA_DIR`, Docker volume).
+- BotManager: `syncFullHistory:true`, handler `messages.upsert` &
+  `messaging-history.set`, method `sendText`.
+- API: `/api/conversations`, `/[id]/messages`, `/[id]/send`, `/api/media/[id]`.
+- UI: `/dashboard/chat` (daftar percakapan + thread + composer) realtime.
+- Realtime events `conversation:upsert` & `message:new`.
+
+**Keputusan**: media diunduh hanya untuk pesan LIVE; history sync metadata saja
+(hemat storage Synology). History sync best-effort. Lihat `decisions/005`.
+
+**File `map/` dibuat/diupdate**: `modules/chat-logging.md`,
+`decisions/005-history-sync-dan-media.md`, `architecture/data-flow.md` (+bagian 5),
+`INDEX.md`.
+
+**Terverifikasi**: typecheck + build OK; runtime di DB throwaway (API conversations/
+messages/send + halaman /dashboard/chat 200). Bot live tidak diganggu.
+
+**Pertanyaan**: reliabilitas history sync produksi; download media history on-demand;
+ambil subject grup untuk nama percakapan.
+
+---
+
 ## 2026-06-17 — Login pakai username (bukan email)
 
 **Trigger**: Permintaan user — login cukup username + password.

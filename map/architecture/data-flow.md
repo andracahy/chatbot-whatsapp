@@ -45,6 +45,27 @@ server.ts → botManager.start()
   └─ sock.sendMessage(jid, {text})
 ```
 
+## 5. Catat percakapan (chat logging)
+```
+[masuk/keluar] sock.ev "messages.upsert"
+  └─ persistMessage(botId, msg, sock, downloadMedia=true)
+       └─ extractContent (unwrap, tipe+teks+media)
+       └─ upsert Conversation (botId+remoteJid) + create Message (dedup waMessageId)
+       └─ jika media: downloadMediaMessage -> saveMediaBuffer (MEDIA_DIR)
+  └─ emitMessage -> io "conversation:upsert" + "message:new"
+[riwayat]  sock.ev "messaging-history.set"
+  └─ persistMessage(..., downloadMedia=false)   # metadata media saja
+
+[balas web] POST /api/conversations/[id]/send {text}
+  └─ BotManager.sendText(botId, remoteJid, text) -> sock.sendMessage
+  └─ (balasan kembali via messages.upsert fromMe -> tercatat & emit)
+
+Frontend /dashboard/chat
+  └─ on "conversation:upsert" -> update daftar
+  └─ on "message:new" -> append thread aktif (filter conversationId)
+  └─ media: <img/video/audio/a> src=/api/media/{messageId}
+```
+
 ## Singleton bridge
 `getBotManager()` / `getIo()` / `getAiService()` / `prisma` membaca dari
 `globalThis`. Yang MENGISI: `server.ts` saat boot (`initBotManager`, `setIo`).

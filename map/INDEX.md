@@ -14,6 +14,8 @@ call site.
 - ✅ CRUD bot (nama + role) + status realtime
 - ✅ QR realtime saat bot dibuat → scan → CONNECTED otomatis
 - ✅ Reconnect/backoff, logout, delete
+- ✅ Chat logging: catat pesan customer/bot/grup + halaman Percakapan + balas manual
+  + download media (live) + history sync best-effort (`modules/chat-logging.md`)
 - ✅ Layer 0 AI (OpenWebUI) siap; balasan AI BELUM disambung ke pesan masuk
 
 ## Peta cepat
@@ -24,7 +26,8 @@ call site.
 | Alur data (QR, reconnect, AI) | `architecture/data-flow.md` |
 | Fondasi AI berlapis | `modules/ai-layer0.md` |
 | Engine WhatsApp | `modules/baileys-engine.md` |
-| Realtime QR/status | `modules/realtime.md` |
+| Chat / catat percakapan | `modules/chat-logging.md` |
+| Realtime QR/status/chat | `modules/realtime.md` |
 | Auth & proteksi route | `modules/auth-session.md` |
 | Endpoint API | `modules/api-routes.md` |
 | Dashboard UI | `modules/dashboard-ui.md` |
