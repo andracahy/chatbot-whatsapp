@@ -10,6 +10,8 @@ import {
 } from "@/lib/baileys/media";
 import { resolveInitialName, resolveSenderName } from "@/lib/baileys/display-name";
 import { avatarStale, refreshAvatar } from "@/lib/baileys/avatar";
+import { getLidMapping } from "@/lib/baileys/lid-utils";
+import { phoneFromJid } from "@/lib/phone";
 
 const logger = pino({ level: "error" });
 
@@ -78,22 +80,6 @@ function extractContent(message: WAMessage["message"]): ExtractedContent | null 
   return null; // protocolMessage, reactionMessage, dll -> abaikan
 }
 
-// Ambil digit nomor dari JID PN (mis. "628...@s.whatsapp.net" -> "628...").
-function pnDigits(jid: string | null | undefined): string | null {
-  if (!jid || !jid.endsWith("@s.whatsapp.net")) return null;
-  const d = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
-  return d || null;
-}
-
-// Resolusi PN dari LID lewat store mapping Baileys (fallback async bila alt
-// tak tersedia, mis. saat history sync). signalRepository ada di socket runtime
-// tapi tak selalu di tipe WASocket → akses via tipe sempit.
-type LidResolver = {
-  signalRepository?: {
-    lidMapping?: { getPNForLID(lid: string): Promise<string | null> };
-  };
-};
-
 // Nomor (PN) pengirim pesan grup. v7: participant bisa PN atau LID; PN sinkron
 // tersedia di key.participantAlt (analog remoteJidAlt). Fallback async lewat
 // store mapping bila hanya LID (mis. participantAlt kosong).
@@ -101,14 +87,14 @@ async function groupSenderPhone(
   msg: WAMessage,
   sock?: WASocket,
 ): Promise<string | null> {
-  const sync = pnDigits(msg.key.participant) ?? pnDigits(msg.key.participantAlt);
+  const sync = phoneFromJid(msg.key.participant) ?? phoneFromJid(msg.key.participantAlt);
   if (sync) return sync;
   const lid = msg.key.participant;
   if (lid && lid.endsWith("@lid") && sock) {
-    const resolver = (sock as unknown as LidResolver).signalRepository?.lidMapping;
-    if (resolver) {
-      const pn = await resolver.getPNForLID(lid).catch(() => null);
-      return pnDigits(pn);
+    const mapping = getLidMapping(sock);
+    if (mapping) {
+      const pn = await mapping.getPNForLID(lid).catch(() => null);
+      return phoneFromJid(pn);
     }
   }
   return null;
@@ -119,13 +105,13 @@ async function jidToPhone(
   jid: string,
   sock?: WASocket,
 ): Promise<string | null> {
-  const direct = pnDigits(jid);
+  const direct = phoneFromJid(jid);
   if (direct) return direct;
   if (jid.endsWith("@lid") && sock) {
-    const resolver = (sock as unknown as LidResolver).signalRepository?.lidMapping;
-    if (resolver) {
-      const pn = await resolver.getPNForLID(jid).catch(() => null);
-      return pnDigits(pn);
+    const mapping = getLidMapping(sock);
+    if (mapping) {
+      const pn = await mapping.getPNForLID(jid).catch(() => null);
+      return phoneFromJid(pn);
     }
   }
   return null;
@@ -309,7 +295,7 @@ export async function persistMessage(opts: {
   // PN untuk display: chat 1-1 ber-LID bawa PN di key.remoteJidAlt (sinkron).
   // Non-LID DIRECT: remoteJid sendiri sudah PN → biarkan null, UI fallback ke JID.
   const pnFromAlt =
-    !isGroup && isLid ? pnDigits(msg.key.remoteJidAlt) : null;
+    !isGroup && isLid ? phoneFromJid(msg.key.remoteJidAlt) : null;
   const senderJid = isGroup
     ? (msg.key.participant ?? undefined)
     : fromMe
@@ -367,12 +353,12 @@ export async function persistMessage(opts: {
   // Fallback: LID tanpa alt (mis. history sync) → tanya store mapping Baileys.
   // Fire-and-forget, pola sama seperti resolusi nama grup.
   if (isLid && !conversation.phoneNumber && sock) {
-    const resolver = (sock as unknown as LidResolver).signalRepository?.lidMapping;
-    if (resolver) {
-      void resolver
+    const mapping = getLidMapping(sock);
+    if (mapping) {
+      void mapping
         .getPNForLID(remoteJid)
         .then((pn) => {
-          const digits = pnDigits(pn);
+          const digits = phoneFromJid(pn);
           return digits
             ? prisma.conversation.update({
                 where: { id: conversation.id },
@@ -413,7 +399,7 @@ export async function persistMessage(opts: {
   // Display name DIRECT: prioritas Alvamitra → (contact via handler) → pushName.
   // Jalan sekali (nameSource masih null), fire-and-forget. UI handle fallback nomor/JID.
   if (!isGroup && conversation.nameSource === null) {
-    const matchPhone = conversation.phoneNumber ?? pnDigits(remoteJid);
+    const matchPhone = conversation.phoneNumber ?? phoneFromJid(remoteJid);
     void resolveInitialName({
       conversationId: conversation.id,
       botId,

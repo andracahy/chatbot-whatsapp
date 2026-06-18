@@ -7,9 +7,8 @@ import { buildHistory } from "@/lib/ai/memory";
 import { classifyHybrid } from "@/lib/ai/classify";
 import { persistClassification } from "@/lib/ai/classification-store";
 import { canGreetToday, markGreeted, timeGreeting } from "@/lib/ai/greeting";
-import { checkWorkingHours } from "@/lib/ai/working-hours";
-import { isConversationBlocked } from "@/lib/ai/access-control";
 import { retrieveContext } from "@/lib/ai/rag";
+import { checkAutoReplyGates } from "@/lib/ai/auto-reply-gates";
 
 const logger = pino({ level: "error" });
 
@@ -24,51 +23,28 @@ export interface AutoReplyInput {
  * Tentukan balasan AI untuk satu pesan masuk. Return daftar pesan yang akan
  * dikirim BERURUTAN (mis. [salam harian, balasan AI]) — array kosong = bot diam.
  * Tidak pernah throw — kegagalan AI tidak boleh mengganggu pencatatan pesan.
- *
- * Gate berurutan: arah/teks → takeover → grup-mention → AI aktif → jam kerja.
- * Salam harian dikirim sebagai pesan TERPISAH pada kontak pertama tiap hari,
- * lepas dari intent. Bot selalu menjawab — sapaan tidak lagi dibungkam.
  */
 export async function generateAutoReply(
   input: AutoReplyInput,
 ): Promise<string[]> {
   const { conversation, message } = input;
   try {
-    if (message.direction !== "INBOUND" || message.fromMe) return [];
-
-    const text = message.text?.trim();
-    if (!text) return []; // pesan media tanpa teks: lewati di wave ini
-
-    // Agent sedang menangani manual → jangan ganggu.
-    if (conversation.takenOver) return [];
-
-    // Blacklist untuk chat 1-1: cek identifier LID & PN (lihat access-control).
-    if (conversation.type === "DIRECT") {
-      if (await isConversationBlocked(conversation)) {
-        return []; // pesan tetap tercatat, hanya AI yang diam
-      }
-    }
-
     const bot = await prisma.bot.findUnique({
       where: { id: conversation.botId },
       include: { aiConfig: true },
     });
     if (!bot) return [];
 
-    // Grup: hanya balas bila fitur mention aktif & bot benar-benar disebut.
-    if (conversation.type === "GROUP") {
-      if (!bot.groupMentionEnabled || !input.isMentioned) return [];
-    }
+    const gate = await checkAutoReplyGates({
+      conversation,
+      message,
+      bot,
+      isMentioned: input.isMentioned,
+    });
+    if (!gate.passed) return gate.earlyReply;
 
     const config = resolveAiConfig(bot.aiConfig);
-    if (!config.enabled) return [];
-
-    // Di luar jam kerja: kirim closedMessage bila ada, jika tidak diam.
-    const hours = checkWorkingHours(bot);
-    if (!hours.open) {
-      const closed = hours.closedMessage?.trim();
-      return closed ? [closed] : [];
-    }
+    const text = message.text!.trim(); // gates sudah memastikan text ada
 
     const cls = await classifyHybrid({ config, text });
     void persistClassification({

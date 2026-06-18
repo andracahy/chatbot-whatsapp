@@ -1,6 +1,7 @@
 import type { WASocket } from "@whiskeysockets/baileys";
 import { prisma } from "@/lib/db";
 import { saveMediaBuffer } from "@/lib/baileys/media";
+import { lidToPhoneJid } from "@/lib/baileys/lid-utils";
 
 // TTL refresh foto profil (cek ulang maks sekali per rentang ini).
 const AVATAR_TTL_MS = 24 * 60 * 60 * 1000;
@@ -9,28 +10,6 @@ const AVATAR_TTL_MS = 24 * 60 * 60 * 1000;
 export function avatarStale(updatedAt: Date | null | undefined): boolean {
   if (!updatedAt) return true;
   return Date.now() - updatedAt.getTime() > AVATAR_TTL_MS;
-}
-
-type LidResolver = {
-  signalRepository?: {
-    lidMapping?: { getPNForLID(lid: string): Promise<string | null> };
-  };
-};
-
-// Resolve LID → PN JID (strip device id ":0") via signal mapping Baileys.
-// WhatsApp tak emit foto profil untuk LID langsung — perlu PN. (pola referensi)
-async function resolveLidToPn(
-  sock: WASocket,
-  lid: string,
-): Promise<string | null> {
-  try {
-    const repo = (sock as unknown as LidResolver).signalRepository;
-    const raw = await repo?.lidMapping?.getPNForLID?.(lid);
-    if (!raw) return null;
-    return raw.replace(/:\d+@/, "@"); // 628..:0@s.whatsapp.net → 628..@s.whatsapp.net
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -61,7 +40,7 @@ export async function refreshAvatar(opts: {
     if (jid.endsWith("@lid")) {
       // Prioritas: mapping signal (authoritative); fallback nomor tersimpan.
       lookupJid =
-        (await resolveLidToPn(sock, jid)) ??
+        (await lidToPhoneJid(jid, sock)) ??
         (phone ? `${phone}@s.whatsapp.net` : "");
       if (!lookupJid) {
         await markChecked(null);

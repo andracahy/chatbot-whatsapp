@@ -24,6 +24,7 @@ import { allowAutoReply } from "@/lib/ai/rate-limit";
 import { trackMessage } from "@/lib/sla/tracker";
 import type { RealtimeEmitter } from "@/lib/realtime";
 import { toConversationView, toMessageView } from "@/lib/types";
+import { phoneFromJid } from "@/lib/phone";
 import type { BotStatus } from "@prisma/client";
 
 const logger = pino({
@@ -31,14 +32,6 @@ const logger = pino({
 });
 
 const MAX_RECONNECT = 5;
-
-// Digit nomor dari PN jid kontak ("628..@s.whatsapp.net" -> "628..").
-// undefined bila field tak disediakan (contacts.update parsial) atau kosong.
-function pnToDigits(jid: string | null | undefined): string | undefined {
-  if (!jid) return undefined;
-  const d = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
-  return d || undefined;
-}
 
 // BotManager: singleton pemegang semua koneksi Baileys (Map<botId, socket>).
 // Untuk 1-20 bot, single-process sudah cukup (tanpa queue/worker).
@@ -219,7 +212,7 @@ export class BotManager {
   ): Promise<void> {
     for (const c of contacts) {
       if (!c.id) continue;
-      const phoneNumber = pnToDigits(c.phoneNumber);
+      const phoneNumber = phoneFromJid(c.phoneNumber) ?? undefined;
       // imgUrl bisa berupa URL asli ATAU sentinel 'changed'/'removed' (foto berubah).
       const isRealImg = typeof c.imgUrl === "string" && c.imgUrl.startsWith("http");
       const photoChanged = c.imgUrl === "changed" || c.imgUrl === "removed";

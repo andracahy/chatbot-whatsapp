@@ -26,3 +26,13 @@ export function phoneCandidates(raw: string | null | undefined): string[] {
   if (!nsn) return [];
   return [`62${nsn}`, `0${nsn}`, nsn];
 }
+
+/**
+ * Ekstrak digit nomor dari JID PN Baileys ("628..@s.whatsapp.net" → "628..").
+ * Return null untuk LID (@lid), grup (@g.us), atau input kosong/null.
+ */
+export function phoneFromJid(jid: string | null | undefined): string | null {
+  if (!jid || !jid.endsWith("@s.whatsapp.net")) return null;
+  const d = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+  return d || null;
+}
