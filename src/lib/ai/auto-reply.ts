@@ -9,6 +9,7 @@ import { persistClassification } from "@/lib/ai/classification-store";
 import { canGreetToday, markGreeted, timeGreeting } from "@/lib/ai/greeting";
 import { retrieveContext } from "@/lib/ai/rag";
 import { checkAutoReplyGates } from "@/lib/ai/auto-reply-gates";
+import { generateSalesReply } from "@/lib/ai/sales-reply";
 
 const logger = pino({ level: "error" });
 
@@ -42,6 +43,11 @@ export async function generateAutoReply(
       isMentioned: input.isMentioned,
     });
     if (!gate.passed) return gate.earlyReply;
+
+    // Bot role SALES: delegasi ke handler khusus (customer check + registration + cart).
+    if (bot.role === "SALES") {
+      return generateSalesReply({ conversation, message, bot, isMentioned: input.isMentioned });
+    }
 
     const config = resolveAiConfig(bot.aiConfig);
     const text = message.text!.trim(); // gates sudah memastikan text ada

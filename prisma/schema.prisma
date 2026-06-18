@@ -223,6 +223,8 @@ model Conversation {
   unreadCount     Int              @default(0) // pesan masuk belum dibaca agent
   lastGreetedAt   DateTime? // gate sapaan (max 1x/hari)
   memoryResetAt   DateTime? // batas bawah konteks AI (clear-memory non-destruktif)
+  // Sales: state registrasi in-chat per percakapan ({ step, name? }).
+  salesState      Json?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -395,6 +397,8 @@ model Message {
   mediaName      String? // nama file (dokumen)
   editedAt       DateTime? // pesan terkirim diedit
   revoked        Boolean          @default(false) // pesan ditarik
+  // Sales: metadata rekomendasi produk ({ productRecommendations: [...] }).
+  metadata       Json?
   timestamp      DateTime
   createdAt      DateTime         @default(now())
 
