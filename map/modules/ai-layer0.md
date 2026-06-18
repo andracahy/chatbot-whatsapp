@@ -17,6 +17,7 @@
 - Source: `src/lib/ai/`
 - Entry: `ai-service.ts` (`getAiService()`), `types.ts`, `providers/openwebui.ts`,
   `security.ts`, `config.ts`
+- L3 audit: `tools.ts` (`AI_TOOLS`, `logAiAction`)
 
 ## Interface Publik
 | Export | Tipe | Digunakan oleh |
@@ -44,6 +45,23 @@
   kebocoran. `scrubOutput()` membersihkan output.
 - **Config 2 lapis**: `resolveAiConfig` merge env default + override per-bot (DB
   `BotAiConfig`). `enabled` default false → bot tidak auto-reply sampai dinyalakan.
+
+## L3 — AI Tools & Audit (`tools.ts`)
+Layer pragmatis antara L0 (provider) dan UI: aksi AI didaftarkan dengan predikat
+RBAC + setiap pemicu dicatat ke tabel `AiActionLog`.
+
+| Export | Tipe | Dipakai oleh |
+|---|---|---|
+| `AI_TOOLS` | `Record<string, AiTool>` | route scoring/insights |
+| `logAiAction({action, actorType, actorId, subjectId, meta})` | fn → void | scoring, scheduler, route |
+
+`AiTool.requires(user)` = predikat boolean — true bila user boleh trigger aksi.
+`logAiAction` swallow error (`.catch(() => undefined)`) agar audit tak menggagalkan
+aksi utama.
+
+Tool yang terdaftar: `score` (semua user), `score.batch` (admin), `insights.run` (admin).
+
+Fondasi untuk naik ke MCP/tool-calling penuh tanpa ubah call site.
 
 ## Area Berisiko
 - `OpenWebUIProvider.generate`: lempar error kalau respons kosong / non-2xx.

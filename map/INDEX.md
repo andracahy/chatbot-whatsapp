@@ -1,7 +1,7 @@
 # Map — WA Bot Manager
 
 > Memori kerja Claude untuk project ini. Baca file ini dulu setiap sesi.
-> **Last updated**: 2026-06-18
+> **Last updated**: 2026-06-18 (audit + tambah export.md, scheduler.md)
 
 ## Apa ini
 Platform manajemen **multiple bot WhatsApp** (Baileys) dengan dashboard realtime.
@@ -46,6 +46,10 @@ call site.
 | DB eksternal MySQL (smartjmp/alvamitra) | `modules/external-db.md` |
 | Display name percakapan (prioritas sumber) | `modules/display-name.md` |
 | Dashboard UI (pasca reorg IA) | `modules/dashboard-ui.md` |
+| Export CSV percakapan | `modules/export.md` |
+| Background jobs (scoring + insight cron) | `modules/scheduler.md` |
+| **RBAC multi-user (admin/operator, filter bot & halaman)** | `modules/rbac.md` |
+| Audio transcode + avatar cache (Baileys I/O) | `modules/media-utils.md` |
 | Keputusan penting | `decisions/` |
 
 ## Yang WAJIB diketahui sebelum menyentuh kode

@@ -2,6 +2,34 @@
 
 ---
 
+## 2026-06-18 — Investigasi lanjut: tambah rbac.md, media-utils.md, update ai-layer0.md
+
+Tiga komponen signifikan belum terdokumentasi setelah audit pertama:
+
+- **`modules/rbac.md`** — RBAC multi-user: `session.ts` (guard + filter bot/halaman),
+  `auth.ts` (JWT+bcrypt), `/api/users/`, `accounts-client.tsx`. Pola `botIdFilterFor`
+  dan `allowedPages` fail-open didokumentasikan.
+- **`modules/media-utils.md`** — dua Baileys I/O helper: `audio.ts` (transcode WebM →
+  OGG/Opus via ffmpeg-static, streaming stdin/stdout) + `avatar.ts` (cache foto
+  profil, LID→PN resolve, TTL 24 jam, negative cache, fire-and-forget).
+- **`modules/ai-layer0.md` diupdate** — bagian L3 (`tools.ts`): `AI_TOOLS` + `logAiAction`
+  (audit ke `AiActionLog`, swallow error, fondasi MCP).
+
+INDEX.md diupdate dengan kedua modul baru.
+
+---
+
+## 2026-06-18 — Audit map/ + tambah modul export & scheduler
+
+Audit rutin setelah Wave 2–8. Dua modul kodebase belum terdokumentasi:
+
+- **`modules/export.md`** — `src/lib/export/csv.ts` (CSV native + UTF-8 BOM, tanpa dependency)
+- **`modules/scheduler.md`** — `src/lib/scheduler.ts` (background jobs: scoring batch + insight, idempoten via `globalThis.bgJobs`)
+
+INDEX.md diupdate: entry peta cepat untuk kedua modul ditambahkan.
+
+---
+
 ## 2026-06-18 — Fix: BlockMenu solid + scope jadi "pindah" (radio)
 
 Dua keluhan: menu blokir transparan/jelek, & scope tak bisa turun dari GLOBAL ke
