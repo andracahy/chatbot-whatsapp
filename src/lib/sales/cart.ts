@@ -1,14 +1,9 @@
 import type { AlvamitraCustomer, CartContents, CartItem } from "@/lib/sales/types";
+import { generateCartUrl } from "@/lib/sales/cart-token";
 
 function alvaBase(): string {
   const base = process.env.ALVAMITRA_API_BASE_URL;
   if (!base) throw new Error("ALVAMITRA_API_BASE_URL belum diisi");
-  return base;
-}
-
-function smartjmpBase(): string {
-  const base = process.env.SMARTJMP_API_BASE_URL;
-  if (!base) throw new Error("SMARTJMP_API_BASE_URL belum diisi");
   return base;
 }
 
@@ -49,31 +44,12 @@ export async function addToCart(
 }
 
 /**
- * Generate link checkout via SmartJMP. Return null bila gagal.
+ * Generate link checkout langsung ke alvamitra.com/cart via signed token.
+ * Token HMAC-SHA256 identik dengan quotation token Alvamitra — tidak butuh SmartJMP.
+ * Return null bila env QUOTATION_LINK_SECRET atau ALVAMITRA_STORE_URL belum diisi.
  */
-export async function getCartLink(
-  customer: AlvamitraCustomer,
-): Promise<string | null> {
-  try {
-    const body = new URLSearchParams({
-      Id_Pengguna: customer.id,
-      Username: customer.username,
-      Organisasi_Kode: customer.orgCode,
-    });
-    const res = await fetch(
-      `${smartjmpBase()}/api/chatbot/generate_cart_link.php`,
-      { method: "POST", body, signal: AbortSignal.timeout(15_000) },
-    );
-    if (!res.ok) return null;
-    const json = await res.json() as {
-      status: string;
-      data?: { link_pendek_url: string; link_pendek: string; link_panjang: string };
-    };
-    if (json.status !== "success" || !json.data) return null;
-    return json.data.link_pendek_url ?? json.data.link_panjang ?? null;
-  } catch {
-    return null;
-  }
+export function getCartLink(customer: AlvamitraCustomer): string | null {
+  return generateCartUrl({ idPengguna: customer.id, orgCode: customer.orgCode });
 }
 
 /**

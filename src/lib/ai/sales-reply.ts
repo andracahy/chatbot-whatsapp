@@ -145,10 +145,8 @@ async function handleOrder(
       customer,
       available.map(({ product, qty }) => ({ id: product.id, qty })),
     );
-    [cartContents, cartLink] = await Promise.all([
-      getCartContents(customer),
-      getCartLink(customer),
-    ]);
+    cartContents = await getCartContents(customer);
+    cartLink = getCartLink(customer);
   }
 
   return buildOrderResponse({ customer, available, outOfStock, notFound, cartContents, cartLink });
