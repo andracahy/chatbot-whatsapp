@@ -55,14 +55,22 @@ export async function getCartLink(
   customer: AlvamitraCustomer,
 ): Promise<string | null> {
   try {
-    const body = new URLSearchParams({ Id_Pengguna: customer.id });
+    const body = new URLSearchParams({
+      Id_Pengguna: customer.id,
+      Username: customer.username,
+      Organisasi_Kode: customer.orgCode,
+    });
     const res = await fetch(
       `${smartjmpBase()}/api/chatbot/generate_cart_link.php`,
-      { method: "POST", body, signal: AbortSignal.timeout(8_000) },
+      { method: "POST", body, signal: AbortSignal.timeout(15_000) },
     );
     if (!res.ok) return null;
-    const json = await res.json() as { link_pendek_url?: string; link_panjang?: string };
-    return json.link_pendek_url ?? json.link_panjang ?? null;
+    const json = await res.json() as {
+      status: string;
+      data?: { link_pendek_url: string; link_pendek: string; link_panjang: string };
+    };
+    if (json.status !== "success" || !json.data) return null;
+    return json.data.link_pendek_url ?? json.data.link_panjang ?? null;
   } catch {
     return null;
   }
