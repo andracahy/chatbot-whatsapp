@@ -1,7 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Select } from "@/components/ui/select";
+
+const createUserSchema = z.object({
+  username: z.string().min(1, "Username wajib diisi"),
+  password: z.string().min(6, "Minimal 6 karakter"),
+  role: z.enum(["ADMIN", "OPERATOR"]),
+  allBots: z.boolean(),
+  allowedBots: z.array(z.string()),
+});
+type CreateUserFields = z.infer<typeof createUserSchema>;
 
 interface UserRow {
   id: string;
@@ -37,24 +49,23 @@ export default function AccountsClient({
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // form buat user
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"ADMIN" | "OPERATOR">("OPERATOR");
-  const [allBots, setAllBots] = useState(true);
-  const [allowedBots, setAllowedBots] = useState<string[]>([]);
-  const [creating, setCreating] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<UserRow | null>(null);
 
-  // Reset field form lalu tutup modal buat user.
-  function resetCreateForm() {
-    setUsername("");
-    setPassword("");
-    setRole("OPERATOR");
-    setAllBots(true);
-    setAllowedBots([]);
-  }
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset: resetCreateForm,
+    formState: { errors: createErrors, isSubmitting: creating },
+  } = useForm<CreateUserFields>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: { username: "", password: "", role: "OPERATOR", allBots: true, allowedBots: [] },
+  });
+  const role = watch("role");
+  const allBots = watch("allBots");
+  const allowedBots = watch("allowedBots");
 
   useEffect(() => {
     fetch("/api/users")
@@ -63,23 +74,17 @@ export default function AccountsClient({
       .finally(() => setLoading(false));
   }, []);
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!username.trim() || password.length < 6) {
-      alert("Username wajib & password minimal 6 karakter");
-      return;
-    }
-    setCreating(true);
+  async function onCreate(data: CreateUserFields) {
     try {
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: username.trim(),
-          password,
-          role,
-          allBotsAccess: role === "ADMIN" ? true : allBots,
-          allowedBots: role === "OPERATOR" && !allBots ? allowedBots : [],
+          username: data.username.trim(),
+          password: data.password,
+          role: data.role,
+          allBotsAccess: data.role === "ADMIN" ? true : data.allBots,
+          allowedBots: data.role === "OPERATOR" && !data.allBots ? data.allowedBots : [],
         }),
       });
       const d = await res.json();
@@ -89,8 +94,6 @@ export default function AccountsClient({
       setShowCreate(false);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal");
-    } finally {
-      setCreating(false);
     }
   }
 
@@ -222,7 +225,7 @@ export default function AccountsClient({
           onClick={() => !creating && setShowCreate(false)}
         >
           <form
-            onSubmit={onCreate}
+            onSubmit={handleSubmit(onCreate)}
             onClick={(e) => e.stopPropagation()}
             className="modal-pop card max-h-[90vh] w-full max-w-md overflow-y-auto p-0 shadow-2xl"
           >
@@ -260,27 +263,31 @@ export default function AccountsClient({
                 <label className="label">Username</label>
                 <input
                   autoFocus
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  {...register("username")}
                   placeholder="mis. operator1"
                   className="input"
                 />
+                {createErrors.username && (
+                  <p className="text-xs text-danger">{createErrors.username.message}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <label className="label">Password</label>
                 <input
                   type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  {...register("password")}
                   placeholder="Minimal 6 karakter"
                   className="input"
                 />
+                {createErrors.password && (
+                  <p className="text-xs text-danger">{createErrors.password.message}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <label className="label">Role</label>
                 <Select
                   value={role}
-                  onChange={(v) => setRole(v as "ADMIN" | "OPERATOR")}
+                  onChange={(v) => setValue("role", v as "ADMIN" | "OPERATOR")}
                   options={[
                     { value: "OPERATOR", label: "Operator" },
                     { value: "ADMIN", label: "Admin" },
@@ -294,7 +301,7 @@ export default function AccountsClient({
                     <input
                       type="checkbox"
                       checked={allBots}
-                      onChange={(e) => setAllBots(e.target.checked)}
+                      onChange={(e) => setValue("allBots", e.target.checked)}
                       className="accent-brand"
                     />
                     Akses semua bot
@@ -310,10 +317,11 @@ export default function AccountsClient({
                             type="checkbox"
                             checked={allowedBots.includes(b.id)}
                             onChange={(e) =>
-                              setAllowedBots((prev) =>
+                              setValue(
+                                "allowedBots",
                                 e.target.checked
-                                  ? [...prev, b.id]
-                                  : prev.filter((x) => x !== b.id),
+                                  ? [...allowedBots, b.id]
+                                  : allowedBots.filter((x) => x !== b.id),
                               )
                             }
                             className="accent-brand"
@@ -337,7 +345,7 @@ export default function AccountsClient({
               </button>
               <button
                 type="submit"
-                disabled={creating || !username.trim() || password.length < 6}
+                disabled={creating}
                 className="btn-primary"
               >
                 {creating ? "Membuat…" : "Buat User"}

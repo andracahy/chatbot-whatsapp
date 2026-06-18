@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import type { BotRole, BotStatus } from "@prisma/client";
 import { ROLE_LABELS, type BotView } from "@/lib/types";
 import { useSocket } from "@/hooks/use-socket";
@@ -8,6 +11,12 @@ import { BotCard } from "@/components/bot-card";
 import { QrModal } from "@/components/qr-modal";
 import { BotSettingsModal } from "@/components/bot-settings-modal";
 import { Select } from "@/components/ui/select";
+
+const createBotSchema = z.object({
+  name: z.string().min(1, "Nama wajib diisi"),
+  role: z.string(),
+});
+type CreateBotFields = z.infer<typeof createBotSchema>;
 
 const ROLES = Object.keys(ROLE_LABELS) as BotRole[];
 
@@ -24,9 +33,19 @@ export default function DashboardClient({
 
   // Form buat bot (dalam modal)
   const [showCreate, setShowCreate] = useState(false);
-  const [name, setName] = useState("");
-  const [role, setRole] = useState<BotRole>("SALES");
-  const [creating, setCreating] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset: resetBotForm,
+    formState: { errors: botErrors, isSubmitting: creating },
+  } = useForm<CreateBotFields>({
+    resolver: zodResolver(createBotSchema),
+    defaultValues: { name: "", role: "SALES" },
+  });
+  const role = watch("role") as BotRole;
 
   const updateStatus = useCallback((botId: string, status: BotStatus) => {
     setBots((prev) =>
@@ -48,15 +67,12 @@ export default function DashboardClient({
       return next;
     });
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setCreating(true);
+  async function onCreate(data: CreateBotFields) {
     try {
       const res = await fetch("/api/bots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), role }),
+        body: JSON.stringify({ name: data.name.trim(), role: data.role }),
       });
       if (!res.ok) throw new Error("Gagal membuat bot");
       const { bot } = (await res.json()) as { bot: BotView };
@@ -64,13 +80,11 @@ export default function DashboardClient({
         { ...bot, createdAt: new Date().toISOString() },
         ...prev,
       ]);
-      setName("");
+      resetBotForm();
       setShowCreate(false); // tutup modal buat bot
       setQrBotId(bot.id); // buka modal QR realtime
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal membuat bot");
-    } finally {
-      setCreating(false);
     }
   }
 
@@ -174,7 +188,7 @@ export default function DashboardClient({
           onClick={() => !creating && setShowCreate(false)}
         >
           <form
-            onSubmit={onCreate}
+            onSubmit={handleSubmit(onCreate)}
             onClick={(e) => e.stopPropagation()}
             className="modal-pop card w-full max-w-md overflow-hidden p-0 shadow-2xl"
           >
@@ -211,17 +225,19 @@ export default function DashboardClient({
                 <label className="label">Nama Bot</label>
                 <input
                   autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  {...register("name")}
                   placeholder="mis. Sales Bogor 1"
                   className="input"
                 />
+                {botErrors.name && (
+                  <p className="text-xs text-danger">{botErrors.name.message}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <label className="label">Role</label>
                 <Select
                   value={role}
-                  onChange={(v) => setRole(v as BotRole)}
+                  onChange={(v) => setValue("role", v)}
                   options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
                 />
               </div>
@@ -237,7 +253,7 @@ export default function DashboardClient({
               </button>
               <button
                 type="submit"
-                disabled={creating || !name.trim()}
+                disabled={creating}
                 className="btn-primary"
               >
                 {creating ? "Membuat..." : "Buat Bot"}

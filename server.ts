@@ -5,6 +5,7 @@ import { Server as SocketIOServer } from "socket.io";
 import { setIo, createSocketEmitter } from "@/lib/realtime";
 import { initBotManager } from "@/lib/baileys/bot-manager";
 import { prisma } from "@/lib/db";
+import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 import { rehydratePending } from "@/lib/sla/tracker";
 import { startSlaMonitor } from "@/lib/sla/monitor";
 import { startBackgroundJobs } from "@/lib/scheduler";
@@ -48,8 +49,35 @@ async function main() {
   const emitter = createSocketEmitter(io);
   const botManager = initBotManager(emitter);
 
-  io.on("connection", (socket) => {
-    // MVP: broadcast global, klien filter by botId. Tidak perlu join room.
+  // Saat socket connect, autentikasi via cookie session → join rooms.
+  // Admin → room "admin" (terima semua event). Operator → room "bot:{id}"
+  // untuk tiap bot yang diizinkan saja.
+  io.on("connection", async (socket) => {
+    try {
+      const cookieHeader = socket.handshake.headers.cookie ?? "";
+      const token = cookieHeader
+        .split(";")
+        .map((p) => p.trim().split("="))
+        .find(([k]) => decodeURIComponent(k) === SESSION_COOKIE)?.[1];
+      const userId = token ? await verifySessionToken(decodeURIComponent(token)) : null;
+      if (userId) {
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { role: true, allBotsAccess: true, allowedBots: true, isActive: true },
+        });
+        if (user?.isActive) {
+          if (user.role === "ADMIN" || user.allBotsAccess) {
+            socket.join("admin");
+          } else {
+            for (const botId of user.allowedBots) {
+              socket.join(`bot:${botId}`);
+            }
+          }
+        }
+      }
+    } catch {
+      // Autentikasi socket gagal; socket tetap connect tapi tak terima event apapun.
+    }
     socket.on("disconnect", () => {});
   });
 
