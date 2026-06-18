@@ -10,12 +10,98 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Admin dashboard. MVP: single admin (di-seed).
+enum UserRole {
+  ADMIN // akses penuh: kelola user, semua bot, semua halaman
+  OPERATOR // akses dibatasi allowedBots/allowedPages
+}
+
+// User dashboard. RBAC: admin vs operator dengan izin granular.
 model User {
   id           String   @id @default(cuid())
   username     String   @unique
   passwordHash String
-  createdAt    DateTime @default(now())
+  displayName  String?
+  role         UserRole @default(OPERATOR)
+  isActive     Boolean  @default(true)
+  // Operator: true = boleh semua bot; false = hanya allowedBots.
+  allBotsAccess Boolean  @default(false)
+  allowedBots   String[] @default([]) // daftar Bot.id
+  allowedPages  String[] @default([]) // slug halaman yang boleh diakses
+  lastLoginAt   DateTime?
+  createdAt     DateTime @default(now())
+}
+
+enum AccessScope {
+  GLOBAL // berlaku untuk semua bot
+  PER_BOT // berlaku untuk satu bot
+}
+
+// Daftar blokir (blacklist-only — disederhanakan dari black/whitelist agar
+// robust: satu konsep "blokir nomor ini").
+model AccessControl {
+  id         String      @id @default(cuid())
+  identifier String // nomor/JID, dinormalisasi (digit saja untuk DIRECT)
+  scope      AccessScope @default(GLOBAL)
+  botId      String? // wajib bila scope PER_BOT
+  note       String?
+  createdAt  DateTime    @default(now())
+
+  @@index([scope, botId])
+  @@index([identifier])
+}
+
+// Ambang SLA (singleton row id="singleton"). Editable dari dashboard.
+model SlaConfig {
+  id        String   @id @default("singleton")
+  warningMs Int      @default(180000)
+  breachMs  Int      @default(300000)
+  updatedAt DateTime @updatedAt
+}
+
+// Nomor yang dikecualikan dari perhitungan SLA.
+model SlaExclusion {
+  id         String      @id @default(cuid())
+  identifier String
+  scope      AccessScope @default(GLOBAL)
+  botId      String?
+  label      String?
+  createdAt  DateTime    @default(now())
+
+  @@index([scope, botId])
+  @@index([identifier])
+}
+
+// Audit klasifikasi intent per pesan (Wave: hybrid classifier).
+model MessageClassification {
+  id             String   @id @default(cuid())
+  botId          String
+  conversationId String
+  messageId      String   @unique
+  intent         String
+  confidence     Float
+  needsHuman     Boolean  @default(false)
+  source         String // "rule" | "ai" | "ai_fallback_rule"
+  model          String?
+  latencyMs      Int?
+  createdAt      DateTime @default(now())
+
+  @@index([botId, createdAt])
+}
+
+// Kontak WhatsApp tersinkron (untuk resolusi nama: saved > pushName > nomor).
+model WhatsAppContact {
+  botId        String
+  jid          String
+  lid          String?
+  phoneNumber  String?
+  name         String? // nama tersimpan di address book (prioritas tertinggi)
+  notify       String? // pushName
+  verifiedName String?
+  imgUrl       String?
+  lastSyncedAt DateTime @default(now())
+
+  @@id([botId, jid])
+  @@index([botId, phoneNumber])
 }
 
 enum BotRole {
@@ -39,6 +125,11 @@ model Bot {
   role        BotRole
   phoneNumber String?
   status      BotStatus @default(DISCONNECTED)
+  // Balas saat di-@mention di grup (default off: bot diam di grup).
+  groupMentionEnabled Boolean @default(false)
+  // Jam kerja: { enabled, timezone, days: {0..6: {open,close}|null}, closedMessage }.
+  // null = selalu aktif (24/7).
+  workingHours Json?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -80,6 +171,19 @@ model BotAiConfig {
   bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
 }
 
+// RAG L2: potongan pengetahuan + embedding (Json float[]). botId null = global.
+// Skala kecil → cosine di aplikasi (tanpa pgvector). Lihat lib/ai/rag.ts.
+model KnowledgeChunk {
+  id        String   @id @default(cuid())
+  botId     String? // null = berlaku untuk semua bot
+  source    String // judul/asal dokumen
+  content   String
+  embedding Json // number[]
+  createdAt DateTime @default(now())
+
+  @@index([botId])
+}
+
 enum ConversationType {
   DIRECT // chat 1-1 dengan customer
   GROUP // chat grup
@@ -104,11 +208,21 @@ enum MessageType {
 model Conversation {
   id              String           @id @default(cuid())
   botId           String
-  remoteJid       String // JID chat: nomor@s.whatsapp.net atau grup@g.us
+  remoteJid       String // JID chat: nomor@s.whatsapp.net, grup@g.us, atau LID@lid
+  phoneNumber     String? // nomor PN (digits) hasil resolve dari LID — untuk display
   type            ConversationType
-  name            String? // pushName customer / subject grup
+  name            String? // display name terpilih (Alvamitra > contact > pushName); subject grup
+  nameSource      String? // sumber name: "alvamitra" | "contact" | "pushname" (rank prioritas)
   lastMessageAt   DateTime?
   lastMessageText String?
+  lastMessageSender String? // grup: nama pengirim pesan terakhir (preview "Nama: pesan")
+  avatarPath      String? // path relatif file foto profil ter-cache (null = tak ada)
+  avatarUpdatedAt DateTime? // kapan terakhir cek foto profil (throttle + cache-bust)
+  // Takeover manual oleh agent: bila true, auto-reply AI dijeda untuk chat ini.
+  takenOver       Boolean          @default(false)
+  unreadCount     Int              @default(0) // pesan masuk belum dibaca agent
+  lastGreetedAt   DateTime? // gate sapaan (max 1x/hari)
+  memoryResetAt   DateTime? // batas bawah konteks AI (clear-memory non-destruktif)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -117,6 +231,147 @@ model Conversation {
 
   @@unique([botId, remoteJid])
   @@index([botId, lastMessageAt])
+}
+
+// Metrik waktu respons MANUSIA (bot AI-off / takeover). Jeda pesan masuk pertama
+// belum dibalas → balasan keluar. responseMs = wall-clock; businessHoursMs =
+// hanya jam kerja. Untuk dashboard SLA.
+model ResponseMetric {
+  id                  String   @id @default(cuid())
+  botId               String
+  conversationId      String
+  inboundAt           DateTime
+  replyAt             DateTime
+  responseMs          Int // wall-clock
+  businessHoursMs     Int      @default(0) // hanya selama jam kerja
+  withinBusinessHours Boolean  @default(true) // inbound jatuh di jam kerja?
+  breached            Boolean // businessHoursMs > breach
+  createdAt           DateTime @default(now())
+
+  @@index([botId, createdAt])
+}
+
+enum DeadAirState {
+  OPEN // belum dibalas
+  RESOLVED // sudah dibalas setelah terdeteksi
+}
+
+// Percakapan ditinggal tanpa balasan (customer kirim terakhir, lewat ambang
+// jam-kerja). Audit abandonment.
+model DeadAirIncident {
+  id                     String       @id @default(cuid())
+  botId                  String
+  conversationId         String
+  remoteJid              String
+  lastInboundAt          DateTime
+  detectedAt             DateTime     @default(now())
+  resolvedAt             DateTime?
+  businessHoursElapsedMs Int
+  state                  DeadAirState @default(OPEN)
+
+  @@unique([conversationId, lastInboundAt])
+  @@index([botId, detectedAt])
+  @@index([state])
+}
+
+// Rollup harian per bot (median/p95/compliance) untuk tren historis.
+model BotPerformanceSnapshot {
+  id            String   @id @default(cuid())
+  botId         String
+  date          DateTime // truncate ke awal hari (WIB)
+  metricCount   Int
+  breaches      Int
+  medianMs      Int
+  p95Ms         Int
+  compliancePct Float
+  createdAt     DateTime @default(now())
+
+  @@unique([botId, date])
+  @@index([botId, date])
+}
+
+enum ScoreStatus {
+  PENDING
+  SCORING
+  SCORED
+  FAILED
+}
+
+// Skor kualitas percakapan (dinilai AI). Satu skor terbaru per percakapan.
+// `scores` JSON kaya: {helpfulness,clarity,politeness,resolution,composite,
+// responseTime,outcome,summary,failureReason,reasons{<kpi>:{why,cites[]}},
+// rubricSources[],promptVersion, ai?,correctedBy?,correctedAt?}.
+model TranscriptScore {
+  id             String      @id @default(cuid())
+  conversationId String      @unique
+  botId          String
+  scores         Json
+  reasoning      String?
+  messageCount   Int
+  status         ScoreStatus @default(SCORED)
+  error          String?
+  scoredAt       DateTime    @default(now())
+
+  @@index([botId, scoredAt])
+  @@index([status])
+}
+
+// Prompt penilaian (sistem) per-role bot — editable admin tanpa deploy.
+model ScoringPrompt {
+  role         BotRole  @id
+  systemPrompt String
+  version      Int      @default(1)
+  updatedBy    String?
+  updatedAt    DateTime @updatedAt
+}
+
+// L3 — jejak audit aksi AI (siapa/sumber memicu skor dll). Pragmatis, bukan MCP.
+enum AiActor {
+  USER
+  CRON
+  SYSTEM
+}
+
+model AiActionLog {
+  id        String   @id @default(cuid())
+  action    String // mis. "score", "score.batch", "insights.run"
+  actorType AiActor  @default(SYSTEM)
+  actorId   String? // userId bila USER
+  subjectId String? // mis. conversationId / botId
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+}
+
+// L5 — temuan proaktif (anomali/insight). Keputusan deterministik; narasi dari AI.
+enum InsightSeverity {
+  INFO
+  WARN
+  CRIT
+}
+
+enum InsightState {
+  OPEN
+  ACK
+}
+
+model Insight {
+  id        String          @id @default(cuid())
+  botId     String? // null = lintas-bot
+  kind      String // "score_drop" | "compliance_drop" | "outcome_spike"
+  severity  InsightSeverity @default(INFO)
+  title     String
+  detail    String?
+  metric    String?
+  value     Float?
+  baseline  Float?
+  narrative String? // 1 kalimat dari AI
+  state     InsightState    @default(OPEN)
+  createdAt DateTime        @default(now())
+
+  @@index([state, createdAt])
+  @@index([botId])
 }
 
 // Satu pesan dalam percakapan. Idempotent via (botId, waMessageId) untuk dedup
@@ -132,9 +387,14 @@ model Message {
   senderName     String?
   type           MessageType      @default(TEXT)
   text           String? // body atau caption
+  quotedId       String? // waMessageId pesan yang dibalas (reply), bila ada
+  quotedText     String? // preview teks pesan yang dibalas
+  quotedSender   String? // nama pengirim pesan yang dibalas
   mediaPath      String? // path file media (relatif ke MEDIA_DIR), null jika tak diunduh
   mediaMime      String?
   mediaName      String? // nama file (dokumen)
+  editedAt       DateTime? // pesan terkirim diedit
+  revoked        Boolean          @default(false) // pesan ditarik
   timestamp      DateTime
   createdAt      DateTime         @default(now())
 

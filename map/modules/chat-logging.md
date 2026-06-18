@@ -13,6 +13,7 @@
 
 ## Model data
 - `Conversation` (unik `botId+remoteJid`): 1 chat WA (DIRECT customer / GROUP).
+  `phoneNumber` = nomor PN hasil resolve dari LID (display saja, lihat `decisions/006`).
 - `Message` (unik `botId+waMessageId`): pesan, arah INBOUND/OUTBOUND, tipe
   TEXT/IMAGE/VIDEO/AUDIO/DOCUMENT/STICKER/OTHER, `mediaPath` (null jika tak diunduh).
 
@@ -31,6 +32,11 @@
 - **Media stream**: `/api/media/[id]` baca file dari `MEDIA_DIR` (terproteksi sesi).
 - **extractContent** unwrap pembungkus (ephemeral/viewOnce/documentWithCaption)
   dan return null untuk protocol/reaction (tak dicatat).
+- **LID → PN display**: `remoteJid` v7 sering `@lid` (bukan nomor). `persistMessage`
+  resolve PN ke `phoneNumber`: utamakan `msg.key.remoteJidAlt` (sinkron), fallback
+  `sock.signalRepository.lidMapping.getPNForLID()` (fire-and-forget). `remoteJid`
+  TIDAK diubah (kunci routing/dedup). UI tampil `phoneNumber ?? jidUser(remoteJid)`.
+  Lihat `decisions/006`.
 
 ## Dependensi
 | Dari | Yang dipakai |
@@ -51,6 +57,12 @@
 ## Gotchas
 - `messageTimestamp` bisa number atau Long → `tsToDate` menangani keduanya.
 - Pesan tanpa konten (protocolMessage dll) sengaja TIDAK dicatat.
+- `phoneNumber` bisa null sementara (alt/mapping belum ada) → UI fallback ke LID.
+  Conversation LID lama terisi saat pesan masuk berikutnya (tak ada backfill batch).
+- Tambah kolom Prisma butuh `prisma generate` + **restart server** (DLL query
+  engine terkunci proses dev → EPERM bila generate saat server hidup).
+- SLA pending list (`dashboard-live-client`) MASIH tampil LID — di luar scope fitur
+  ini (sumbernya snapshot tracker, bukan ConversationView).
 
 ## Belum Dipahami / Perlu Investigasi
 - [ ] Reliabilitas history sync di produksi (beberapa bug upstream).

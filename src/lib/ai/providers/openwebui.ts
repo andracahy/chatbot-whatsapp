@@ -13,6 +13,7 @@ export interface OpenWebUIConfig {
   baseUrl: string;
   apiKey: string;
   defaultModel: string;
+  name?: string; // nama registry (default "openwebui"); beda untuk endpoint fallback
 }
 
 interface ChatCompletionResponse {
@@ -30,12 +31,13 @@ interface ModelsResponse {
 }
 
 export class OpenWebUIProvider implements AiProvider {
-  readonly name = "openwebui";
+  readonly name: string;
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly defaultModel: string;
 
   constructor(config: OpenWebUIConfig) {
+    this.name = config.name ?? "openwebui";
     // Buang trailing slash supaya path join konsisten.
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.apiKey = config.apiKey;
@@ -85,6 +87,25 @@ export class OpenWebUIProvider implements AiProvider {
         totalTokens: data.usage.total_tokens,
       },
     };
+  }
+
+  // Embedding via endpoint OpenAI-compatible: POST {baseUrl}/api/embeddings.
+  async embed(texts: string[], model?: string): Promise<number[][]> {
+    const res = await fetch(`${this.baseUrl}/api/embeddings`, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({
+        model: model || process.env.AI_EMBED_MODEL || this.defaultModel,
+        input: texts,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`OpenWebUI embed gagal (${res.status})`);
+    }
+    const data = (await res.json()) as {
+      data?: Array<{ embedding?: number[] }>;
+    };
+    return (data.data ?? []).map((d) => d.embedding ?? []);
   }
 
   async listModels(): Promise<string[]> {

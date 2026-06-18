@@ -1,31 +1,34 @@
 import { prisma } from "@/lib/db";
 import ChatClient from "@/components/chat-client";
-import { toConversationView, type BotView } from "@/lib/types";
+import { toConversationView, toBotView } from "@/lib/types";
+import { requirePageAccess } from "@/lib/session";
+import { buildBlockedChecker } from "@/lib/ai/access-control";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChatPage() {
+  await requirePageAccess("chat");
   const [bots, conversations] = await Promise.all([
-    prisma.bot.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.bot.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { aiConfig: true },
+    }),
     prisma.conversation.findMany({
       orderBy: { lastMessageAt: "desc" },
       take: 200,
     }),
   ]);
 
-  const botViews: BotView[] = bots.map((b) => ({
-    id: b.id,
-    name: b.name,
-    role: b.role,
-    phoneNumber: b.phoneNumber,
-    status: b.status,
-    createdAt: b.createdAt.toISOString(),
-  }));
+  const isBlocked = await buildBlockedChecker([
+    ...new Set(conversations.map((c) => c.botId)),
+  ]);
 
   return (
     <ChatClient
-      bots={botViews}
-      initialConversations={conversations.map(toConversationView)}
+      bots={bots.map(toBotView)}
+      initialConversations={conversations.map((c) =>
+        toConversationView(c, isBlocked(c)),
+      )}
     />
   );
 }

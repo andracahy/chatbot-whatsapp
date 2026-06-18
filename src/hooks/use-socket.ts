@@ -4,12 +4,16 @@ import { useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { BotStatus } from "@prisma/client";
 import type { ConversationView, MessageView } from "@/lib/types";
+import type { SlaAlertPayload } from "@/lib/realtime";
 
 interface SocketHandlers {
   onQr?: (botId: string, qrDataUrl: string) => void;
   onStatus?: (botId: string, status: BotStatus) => void;
   onMessage?: (message: MessageView) => void;
   onConversation?: (conversation: ConversationView) => void;
+  onSlaAlert?: (payload: SlaAlertPayload) => void;
+  /** Status koneksi socket — untuk indikator "live" di dashboard. */
+  onConnectionChange?: (connected: boolean) => void;
 }
 
 // Koneksi Socket.IO ke custom server (same origin). Push QR, status, & chat.
@@ -19,6 +23,10 @@ export function useSocket(handlers: SocketHandlers) {
 
   useEffect(() => {
     const socket: Socket = io({ path: "/socket.io" });
+
+    ref.current.onConnectionChange?.(socket.connected);
+    socket.on("connect", () => ref.current.onConnectionChange?.(true));
+    socket.on("disconnect", () => ref.current.onConnectionChange?.(false));
 
     socket.on("bot:qr", (p: { botId: string; qrDataUrl: string }) =>
       ref.current.onQr?.(p.botId, p.qrDataUrl),
@@ -31,6 +39,9 @@ export function useSocket(handlers: SocketHandlers) {
     );
     socket.on("conversation:upsert", (p: { conversation: ConversationView }) =>
       ref.current.onConversation?.(p.conversation),
+    );
+    socket.on("sla:alert", (p: SlaAlertPayload) =>
+      ref.current.onSlaAlert?.(p),
     );
 
     return () => {

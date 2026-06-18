@@ -34,24 +34,33 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-100 p-4">
+    <div className="flex min-h-screen items-center justify-center p-4">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-sm space-y-5 rounded-2xl bg-white p-8 shadow-sm"
+        className="card w-full max-w-sm space-y-6 p-8 shadow-2xl"
       >
-        <div>
-          <h1 className="text-xl font-semibold text-zinc-900">WA Bot Manager</h1>
-          <p className="mt-1 text-sm text-zinc-500">Masuk sebagai admin</p>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-sm font-bold text-brand-ink shadow-[0_8px_28px_-8px_var(--color-brand)]">
+            WA
+          </span>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-ink">
+              Bot <span className="text-brand">Manager</span>
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              Masuk untuk mengelola bot WhatsApp
+            </p>
+          </div>
         </div>
 
         {error && (
-          <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+          <div className="rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
             {error}
           </div>
         )}
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-zinc-700">Username</label>
+        <div className="space-y-1.5">
+          <label className="label">Username</label>
           <input
             type="text"
             value={username}
@@ -59,26 +68,22 @@ export default function LoginPage() {
             required
             autoFocus
             autoComplete="username"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-emerald-500"
+            className="input"
           />
         </div>
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-zinc-700">Password</label>
+        <div className="space-y-1.5">
+          <label className="label">Password</label>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-emerald-500"
+            className="input"
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Memproses..." : "Masuk"}
         </button>
       </form>

@@ -1,20 +1,10 @@
-import { prisma } from "@/lib/db";
-import DashboardClient from "@/components/dashboard-client";
-import type { BotView } from "@/lib/types";
+import { requirePageAccess } from "@/lib/session";
+import DashboardLiveClient from "@/components/dashboard-live-client";
 
-// Status bot bisa berubah realtime -> jangan cache.
 export const dynamic = "force-dynamic";
 
+// Halaman utama = monitoring SLA live.
 export default async function DashboardPage() {
-  const bots = await prisma.bot.findMany({ orderBy: { createdAt: "desc" } });
-  const initialBots: BotView[] = bots.map((b) => ({
-    id: b.id,
-    name: b.name,
-    role: b.role,
-    phoneNumber: b.phoneNumber,
-    status: b.status,
-    createdAt: b.createdAt.toISOString(),
-  }));
-
-  return <DashboardClient initialBots={initialBots} />;
+  await requirePageAccess("dashboard");
+  return <DashboardLiveClient />;
 }

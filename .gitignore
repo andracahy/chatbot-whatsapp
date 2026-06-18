@@ -47,3 +47,5 @@ next-env.d.ts
 
 # media & data lokal
 /data
+
+dev-images

@@ -34,12 +34,16 @@ export interface AiProvider {
   generate(params: AiGenerateParams): Promise<AiResult>;
   /** Daftar model yang tersedia di provider. */
   listModels(): Promise<string[]>;
+  /** Embedding (opsional, untuk RAG L2). Return 1 vektor per teks. */
+  embed?(texts: string[], model?: string): Promise<number[][]>;
 }
 
 // Config AI efektif per-bot setelah merge env default + override DB.
 export interface ResolvedAiConfig {
   enabled: boolean;
   provider: string;
+  /** Provider cadangan, dicoba berurutan jika provider utama gagal. */
+  fallbackProviders: string[];
   model: string;
   systemPrompt: string;
   temperature: number;

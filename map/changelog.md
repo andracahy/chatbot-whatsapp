@@ -2,6 +2,1027 @@
 
 ---
 
+## 2026-06-18 — Fix: BlockMenu solid + scope jadi "pindah" (radio)
+
+Dua keluhan: menu blokir transparan/jelek, & scope tak bisa turun dari GLOBAL ke
+PER_BOT.
+
+- **Transparan**: `BlockMenu` dropdown pakai `.panel` (75% surface + blur) → ganti
+  ke solid `bg-surface` + `border-line` + `shadow-2xl` (pola dropdown `Select`).
+- **Bug scope**: POST dulu idempoten & tak hapus scope lawan → dari "Semua bot"
+  (GLOBAL) pilih "Hanya bot ini" tak berefek (GLOBAL menang). Kini POST = **pindah
+  scope**: pilih GLOBAL hapus semua PER_BOT nomor itu; pilih PER_BOT hapus GLOBAL.
+- Logika gate/matching tak berubah. tsc bersih.
+
+---
+
+## 2026-06-18 — UI: blacklist dari header tampil 1 baris (LID+PN digabung)
+
+Blokir 1 nomor dari header chat membuat 2 entri AccessControl (LID + PN) → di
+settings tampak 2 baris membingungkan (LID = angka panjang tak dikenali). Keputusan
+user: **tetap 2 entri** (matching paling aman), **rapikan tampilan**.
+
+- `conversations/[id]/blacklist` POST: `note` kini = PN ternormalisasi (sebelumnya
+  `name ?? phone`) → kunci gabung yang unik + jadi label nomor asli. Fallback nama
+  bila PN belum ter-resolve.
+- `settings-client.tsx`: entri ber-`note`+scope+bot sama digabung jadi 1 baris
+  (`blockRows`), label = `note`, hint scope ("· semua bot" / nama bot), "Hapus"
+  hapus semua id grup (`delGroup`). Entri manual (note null) tetap sendiri.
+- Hanya UI + metadata `note`; logika matching gate tak berubah. tsc bersih.
+- Catatan: entri LAMA hanya tergabung bila note-nya identik (umumnya ya). Bila tak
+  tergabung, hapus & blokir ulang.
+
+---
+
+## 2026-06-18 — Feature: menu "Transkrip Ter-skor" (master-detail)
+
+Aktifkan tab Transkrip (sebelumnya stub). Pakai data skor yang ADA (composite + 4 KPI
++ outcome + reasoning + koreksi) — tanpa migrasi, tanpa skor ulang massal.
+
+**Backend** (botFilterFor/botIdFilterFor, resolveRange):
+- `GET /api/scoring/transcripts` — daftar terfilter+paginasi (botId/outcome/flagged/q/
+  limit/offset); join Conversation+Bot; flags = KPI<3.
+- `GET /api/scoring/transcripts/[conversationId]` — detail `{ score, conversation, messages[500] }`.
+
+**Frontend**:
+- `transcripts/page.tsx` → render `TranscriptScoreClient` (ganti stub).
+- `components/perf/transcript-score-client.tsx` (baru): master-detail 1 halaman —
+  toolbar (TimeRangeFilter/AgentFilter/Select outcome/toggle flagged/cari), daftar kiri
+  (kartu + "Muat lebih" + auto-select, `?c=` shareable), detail kanan (panel skor 4 KPI
+  +composite+reasoning, "Skor ulang"=POST /api/scoring, "Koreksi" admin=ScoreCorrectDialog),
+  transkrip chat read-only ringan (teks+media via `/api/media/[id]`, tak impor chat-client).
+  Responsif: mobile daftar→detail (← Daftar).
+
+**Verifikasi**: `tsc` bersih + `npm test` 5/5.
+
+## 2026-06-18 — UI: modal "Tambah User" seragam dengan "Tambah Bot"
+
+Form buat user yang sebelumnya inline (card 4 kolom di atas tabel) diganti jadi
+modal, mengikuti pola "Tambah Bot Baru" agar konsisten. Tombol "Tambah User"
+dipindah ke kanan header halaman (pemicu modal).
+
+- `accounts-client.tsx`: form inline → modal (`modal-overlay` + `modal-pop`,
+  header ikon user + aksen gradient atas + footer `bg-bg-soft/50`). Role pakai
+  `Select` bertema (bukan native `<select>`). State create dipindah konteks modal
+  + `resetCreateForm()` saat sukses/tutup.
+- Hanya UI/layout — endpoint `/api/users` & logika RBAC tak berubah.
+- `EditUserModal` dibiarkan apa adanya (sudah modal; di luar scope permintaan).
+- tsc bersih.
+
+---
+
+## 2026-06-18 — Feature: tombol Blokir AI di header chat (reuse AccessControl)
+
+Operator ingin mematikan auto-reply AI untuk satu nomor langsung dari header chat.
+**Keputusan: TIDAK bikin sistem baru & TIDAK gabung ke SLA.** Ada 3 "blacklist"
+berbeda — `SlaExclusion` (sembunyikan dari antrian "Belum Dibalas", beda tujuan),
+`AccessControl` (blokir AI balas — INI yang dipakai), dan opsi bikin baru (ditolak).
+Tombol header cuma shortcut ke `AccessControl` scope PER_BOT.
+
+- **LID/PN**: gate auto-reply cek `conversation.remoteJid` (bisa `@lid`) sedangkan
+  header punya `phoneNumber` (PN) — digit beda. Solusi `conversationIdentifiers()`
+  cakup KEDUA bentuk; blokir & cek lewat keduanya agar konsisten.
+- `access-control.ts`: ganti `isAllowed` → `isConversationBlocked(conv)` +
+  `buildBlockedChecker(botIds)` (batch, hindari N+1) + `conversationIdentifiers()`.
+- `auto-reply.ts` gate #4 pakai `isConversationBlocked`.
+- `ConversationView.blocked` (diisi via checker di list/search/page/single GET) —
+  ini sekaligus menutup error tsc "blocked" yang dicatat di entri sebelumnya.
+- Endpoint baru `POST|DELETE /api/conversations/[id]/blacklist` (auth sesi, DIRECT
+  saja, idempoten via `createMany` selektif; DELETE hanya hapus PER_BOT bot itu).
+- UI: tombol "Blokir AI"/"Diblokir" di header (DIRECT only, warna `danger`).
+
+**Lanjutan (scope picker)**: tombol header jadi dropdown `BlockMenu` — pilih
+"Hanya bot ini" (PER_BOT) atau "Semua bot" (GLOBAL). POST terima `{scope}` (idempoten,
+tak hapus scope lain); DELETE = lepas penuh (GLOBAL + PER_BOT bot ini). Checker kini
+kembalikan `BlockScope|null` (GLOBAL menang) + `conversationBlockScope`; `ConversationView`
+tambah `blockScope`. UI tandai scope aktif dgn centang.
+
+**Catatan**: TANPA migrasi/perubahan schema (reuse model). `tsc` bersih.
+
+---
+
+## 2026-06-18 — Hardening lanjutan AI layers (scheduler, eval, z-score, fallback, test)
+
+Terapkan rekomendasi pasca-audit (kecuali ingest KB — KB akan di OpenWebUI built-in):
+- **RAG di-scope ke customer**: grounding RAG dilepas dari `scorer.ts` (scoring fokus
+  menilai; L2 tetap di auto-reply). KB di-handle OpenWebUI.
+- **#2 Scheduler in-process** `src/lib/scheduler.ts` (`startBackgroundJobs` di `server.ts`):
+  `backfillUnscored` + `runInsightDetection` berkala (`SCORING_EVERY_MS`, default 6 jam) +
+  audit. Endpoint cron/insights dual-auth tetap untuk manual/eksternal.
+- **#1 Eval kualitas** `GET /api/scoring/eval` (admin): MAE/bias AI vs koreksi manusia
+  (`scores.ai`) + kesesuaian outcome. Ditampilkan ringkas di header Peringkat.
+- **#4 L5 z-score** `detector.ts`: penurunan dianggap nyata bila ≥ lantai absolut DAN
+  ≥ Z·stdev (kurangi alarm palsu).
+- **#6 L0 fallback provider**: `OpenWebUIProvider` terima `name`; daftar provider
+  "fallback" bila `AI_FALLBACK_BASE_URL` di-set (+`AI_FALLBACK_PROVIDERS`).
+- **#5 Uji ketahanan L4**: `src/lib/ai/security.test.ts` (node:test via tsx) — fence
+  menetralkan delimiter, scrub buang token kontrol/fence. Script `npm test` (5/5 lulus).
+
+**Catatan**: file-file ini `tsc` bersih. ⚠️ Ada error tsc dari fitur paralel "blocked"
+di `ConversationView`/`toConversationView` (`conversations/route.ts`, `search`, `chat/page`,
+`types.ts`) — bukan dari perubahan ini.
+
+---
+
+## 2026-06-18 — Feature: AI transcript scoring memenuhi 6 lapisan (L0–L5)
+
+Audit lapisan AI → tutup gap untuk jalur scoring. **Fase 1 (tanpa migrasi):**
+- **L1 validasi**: `scorer.ts` +`ScoreResultSchema` (zod, coerce) `safeParse` (log bila tak sesuai).
+- **L1 human-in-the-loop**: `PATCH /api/scoring/[conversationId]` (admin) tulis koreksi ke
+  `scores` JSON (snapshot AI di `scores.ai` + `correctedBy`/`correctedAt`) → agregasi pakai
+  nilai terkoreksi otomatis. UI `score-correct-dialog.tsx` + tombol "Koreksi" di `agent-client`.
+- **L2 grounding**: `scorer.ts` bila `AI_RAG_ENABLED` panggil `retrieveContext` → rubrik/SOP
+  jadi acuan + reasoning bisa sebut `[n]`.
+- **L4**: `memory.ts` fence tiap pesan user history (tutup gap injection riwayat);
+  `security.ts` `scrubOutput` buang token kontrol/fence; INSTRUCTION scorer dipertegas.
+
+**Fase 2 (butuh migrasi):**
+- `prisma/schema.prisma`: +`AiActionLog`(+enum `AiActor`), +`Insight`(+enum
+  `InsightSeverity`/`InsightState`). **Jalankan `npx prisma migrate dev --name ai_layers`**
+  (stop dev dulu — DLL EPERM).
+- **L3 (pragmatis)**: `src/lib/ai/tools.ts` registry tool berizin (RBAC) + `logAiAction()`;
+  audit ditulis di `POST /api/scoring`, `/scoring/cron`, `/insights/run`. (MCP penuh sengaja TIDAK dibuat.)
+- **L5**: `src/lib/insights/detector.ts` (`runInsightDetection`) — deteksi DETERMINISTIK
+  (score_drop & compliance_drop 7h vs 8–30h, dedup 24j) + narasi 1 kalimat dari AI (opsional).
+  Endpoint `POST /api/insights/run` (dual-auth), `GET /api/insights` (RBAC), `PATCH /api/insights/[id]` (ACK).
+  Dipicu harian di `monitor.ts` (setelah snapshot). Banner Insight di `dashboard-live-client`.
+
+**Verifikasi**: `tsc` bersih untuk semua file ini KECUALI `prisma.insight`/`aiActionLog`
+(hilang setelah `prisma generate`) + artefak stale `.next/types`. L5 memutuskan deterministik;
+AI hanya menarasikan.
+
+---
+
+## 2026-06-18 — Feature: foto profil (avatar) WhatsApp di percakapan
+
+**Trigger**: avatar sidebar/header hanya inisial/ikon → tampilkan foto profil asli.
+
+**Temuan Baileys**: `sock.profilePictureUrl(jid,'preview'|'image',timeoutMs)` →
+URL CDN (undefined bila tak ada/privasi); URL **kedaluwarsa** → unduh & cache byte.
+`contacts.update` kirim sentinel `imgUrl:'changed'|'removed'` saat foto berubah.
+
+**Perubahan kode**:
+- `prisma/schema.prisma` +`Conversation.avatarPath`/`avatarUpdatedAt` · migrasi
+  `20260618080000_conversation_avatar` (applied).
+- `src/lib/baileys/avatar.ts` (baru): `refreshAvatar()` (profilePictureUrl →
+  fetch → `saveMediaBuffer` `avatar-<id>.jpg` → update; undefined → path null +
+  negative-cache) + `avatarStale()` (TTL 24 jam).
+- `src/lib/baileys/message-store.ts`: setelah upsert, fire-and-forget refresh
+  avatar (live saja, throttled TTL).
+- `src/lib/baileys/bot-manager.ts`: `persistContacts` — jangan simpan sentinel ke
+  `imgUrl` (hanya URL http / null saat 'removed'); saat `changed/removed` →
+  `refreshAvatar` conversation terkait.
+- `src/app/api/conversations/[id]/avatar/route.ts` (baru): serve file (auth + cache).
+- `src/lib/types.ts`: `ConversationView` +`avatarUrl` (`?v=` cache-bust).
+- `src/components/chat-client.tsx`: `ConvAvatar` render `<img>` (onError →
+  fallback inisial/ikon). Otomatis di sidebar & header.
+
+**Verifikasi**: `tsc` bersih (selain artefak stale `.next/types`). ⚠️ Kolom DB baru
+→ stop dev → `npx prisma generate` → restart.
+
+---
+
+## 2026-06-18 — Feature: tab "Funnel" (corong + outcomes) + gabung Tren ke Laporan Balasan
+
+**Gabung Tren**: tab Tren dihapus (page+`trend-client`); inti compliance harian
+dipindah ke Laporan Balasan (tiap baris tren harian +% kepatuhan). `BotPerformanceSnapshot`
+& `/api/sla/snapshot` dibiarkan (monitor masih isi, tanpa UI khusus).
+
+**Funnel**: 1 dimensi AI baru `outcome` (di `scores` JSON, tanpa migrasi) —
+`scorer.ts` minta AI klasifikasi `ordered|quoted|declined|referred|fizzled|info_only|
+awaiting|unknown` (dinormalisasi). Endpoint `GET /api/scoring/funnel` (botFilterFor,
+range via resolveRange): conversations/engaged dari jumlah pesan (`message.groupBy`,
+engaged ≥3 masuk & ≥3 keluar), quoted/ordered & donut dari outcome; +biggestLeak.
+UI: `charts.tsx` +`FunnelBars`/`Donut`; `funnel-client.tsx` + page (corong 4 tahap +
+tahap bocor + donut Hasil Percakapan + tombol admin "Hitung sekarang" → `POST
+/api/scoring/cron`). Tab "Tren"→"Funnel".
+
+**Catatan**: outcome terisi saat (re)score → skor lama masuk "Lainnya" sampai
+"Hitung sekarang". `tsc` bersih untuk file ini. ⚠️ Error PRE-EXISTING dari kerja
+paralel (avatar: `avatar.ts`/`message-store.ts` butuh `prisma generate`) + artefak
+stale `.next/types` — bukan dari perubahan ini.
+
+---
+
+## 2026-06-18 — Feature: kirim voice note (ptt) dari dashboard
+
+**Trigger**: bisa kirim pesan suara ke WhatsApp dari halaman percakapan.
+
+**Temuan**: Baileys dukung voice note via `{ audio, ptt:true, seconds }` (Message.d.ts),
+TAPI tak transcode. WA voice note butuh OGG/Opus; `MediaRecorder` Chrome hasilkan
+WebM/Opus → perlu transcode server.
+
+**Perubahan kode**:
+- Dependency baru: `ffmpeg-static` (transcode; tak ada cara native).
+- `src/lib/baileys/audio.ts` (baru): `toVoiceOgg(buf)` — spawn ffmpeg (stdin/stdout
+  pipe) → OGG/Opus mono 48k 32k.
+- `src/lib/baileys/bot-manager.ts`: `sendMedia` +opts `{ptt, seconds}` → audio
+  `ptt:true` + `seconds`.
+- `src/app/api/conversations/[id]/send-media/route.ts`: terima `ptt`/`seconds`;
+  bila ptt → transcode (best-effort, fallback kirim mentah) + mimetype ogg.
+- `src/components/chat-client.tsx`: rekam via `MediaRecorder` (tombol mic muncul
+  saat input kosong), bar "Merekam… mm:ss" (Batal/Selesai), stage hasil sebagai
+  voice + preview `AudioNote`, kirim dgn `ptt=1`+`seconds`. Cleanup mic saat unmount.
+
+**Tanpa migrasi**. Echo voice note bot tercatat sbg AUDIO → tampil di thread pakai
+`AudioNote`. **Verifikasi**: `tsc` bersih (selain artefak stale `.next/types`).
+
+---
+
+## 2026-06-18 — Change: hapus tab "Tak Dibalas" (dead-air) dari Performa
+
+Rancu dengan "Belum Dibalas" di dashboard (nama mirip, fungsi beda). User pilih
+hapus tab Performa-nya. Dibuang: tab di `perf-tabs.tsx`, halaman
+`app/dashboard/performance/dead-air/`, komponen `perf/dead-air-client.tsx`.
+**Backend `/api/sla/dead-air` TETAP** — masih dipakai dashboard untuk badge hitungan
+dead-air. (Monitor/sweep dead-air tak berubah.)
+
+---
+
+## 2026-06-18 — Feature: filter waktu Performa — "Hari ini" + Custom (date-range picker)
+
+**Trigger**: tambah preset "Hari ini" & rentang tanggal custom (date picker) di filter
+Performa, meniru project lama.
+
+**Backend**: helper `lib/perf-range.ts` `resolveRange(url,{defaultDays,maxDays})` —
+prioritas `?from=YYYY-MM-DD[&to=]` (WIB) lalu fallback `?days=N`; balas `{since,until,days}`.
+Dipakai di `scoring/leaderboard`, `scoring/agents/[botId]`, `sla/reply-report`,
+`sla/snapshot` (where `gte:since, lte:until`). `dailySeries` (trends.ts) kini anchor
+ke `untilMs` agar tren rentang lampau benar.
+
+**Frontend**: `perf/filters.tsx` `TimeRangeFilter` baru (Hari ini · 7/30/90 · Custom)
++ helper `rangeQuery`/`rangeLabel`/`ymd` + multi-param setter. Komponen baru
+`perf/date-range-dialog.tsx` (kalender mandiri, tanpa date-fns/lucide, token tema,
+preset cepat + pilih rentang). Klien (leaderboard/agent/reply-report/trend) meneruskan
+rentang via `rangeQuery` & header pakai `rangeLabel`; navigasi antar-halaman preserve param.
+
+**Catatan**: `tsc` bersih untuk semua file ini. ⚠️ Ada 1 error PRE-EXISTING di
+`conversations/[id]/send-media/route.ts` (`Buffer<ArrayBufferLike>` vs `ArrayBuffer`)
+dari kerja paralel — bukan dari perubahan ini.
+
+---
+
+## 2026-06-18 — UI+Fix: Laporan Balasan tier 3-warna + pemilih bot bertema
+
+- `sla/reply-report`: tambah tier **cepat/mulai lambat/terlambat** (vs ambang SLA)
+  di `summary`/`daily`/`byBot`; buang `p95Ms` (pakai `getSlaThresholds`, drop
+  `percentile`). Sebelumnya hanya fast/breach → "Mulai Lambat" tak pernah muncul.
+- `reply-report-client`: KPI 4 (Kepatuhan/Cepat/Mulai Lambat/Terlambat) + bar harian
+  3-warna + legenda; tabel per-bot kolom Cepat/Mulai Lambat/Terlambat (tanpa p95).
+- `perf/filters.tsx` `AgentFilter`: native `<select>` → `Select` bertema (popover).
+
+---
+
+## 2026-06-18 — Feature: lengkapi & poles halaman Performa (kecuali scored transcript)
+
+**Trigger**: lengkapi semua tab Performa pakai referensi project lama, UI/UX modern,
+bahasa sederhana. Cakupan: 4 tab existing + tab **Tren** baru. **Funnel/Outcomes/
+Sentimen DITUNDA** (butuh dimensi AI baru, sebucket scored transcript).
+
+**Backend (aditif, tanpa migrasi — data sudah ada)**:
+- `scoring/leaderboard`: +`kpis` (teamComposite/conversationsScored/medianResponseMs/
+  botsNeedingAttention) + per baris `medianResponseMs`/`trend[]`/`needsAttention`/`role`.
+- `scoring/agents/[botId]`: +`kpiTrend` (tren harian per dimensi) +`rtDistribution`
+  (bins+pastSla via `BUCKET_LOWER_SEC`, median/p90/slowest). Helper `lib/scoring/trends.ts`.
+- `scoring` POST: **fix celah RBAC** (cek botId percakapan vs `botIdFilterFor` → 403).
+- `sla/reply-report`: +param `botId` (hormati RBAC) + `botName` di byBot/slowest.
+- `sla/dead-air`: filter `RESOLVED` + `botName`. `sla/snapshot`: +`botName`.
+
+**Frontend**:
+- `charts.tsx`: +`scoreTone()` +`RtBars` (dipakai), `Sparkline` kini terpakai.
+- `perf/perf-tabs.tsx`: label sederhana + tab **Tren**.
+- Rombak `leaderboard-client` (KPI strip + sparkline + badge), `agent-client`
+  (5 KPI+sparkline + distribusi RT + recent→chat), `reply-report-client`
+  (AgentFilter + nama bot + balasan terlama), `dead-air-client` (filter status + nama bot).
+- Baru: `perf/trend-client.tsx` + `app/dashboard/performance/trend/page.tsx`.
+
+**Map**: `dashboard-ui.md`, `api-routes.md` diperbarui. **Verifikasi**: `tsc` bersih.
+Tab Tren butuh `BotPerformanceSnapshot` terisi (otomatis ganti hari WIB / `POST /api/sla/snapshot/run`).
+
+---
+
+## 2026-06-18 — Feature: preview grup "Nama: pesan" + label hari sticky
+
+**Trigger**: (1) preview sidebar grup tak menampilkan nama pengirim (ala WhatsApp);
+(2) label pemisah hari belum benar-benar mengikuti scroll.
+
+**Perubahan kode**:
+- `prisma/schema.prisma` +`Conversation.lastMessageSender` · migrasi
+  `20260618070000_conversation_last_sender` (applied).
+- `src/lib/baileys/message-store.ts`: resolusi sender grup dipindah SEBELUM
+  `conversation.upsert`; simpan `lastMessageSender` (grup: nama pengirim /
+  "Anda" bila fromMe; DIRECT: null).
+- `src/lib/types.ts`: `ConversationView` +`lastMessageSender` + mapper.
+- `src/components/chat-client.tsx`: `convPreview()` → grup tampil
+  `Nama: pesan`; `shortName()` ambil maks 2 kata pertama (nama depan). Label hari
+  `DaySeparator` sticky-fix: `<section>` thread +`min-h-0` (kontainer scroll
+  ter-constrain), chip `sticky top-2 z-20` + kontras lebih kuat.
+
+**Verifikasi**: `tsc --noEmit` bersih; migrasi applied. ⚠️ `prisma generate` EPERM
+(dev server kunci DLL) → user WAJIB stop dev → `npx prisma generate` → restart
+(kalau tidak, `upsert` error & pesan baru tak tersimpan).
+
+---
+
+## 2026-06-18 — Fix: mention bot pakai nama lama setelah rename
+
+**Bug**: rename bot di halaman Akun, tapi mention di grup masih nama lama ("andra").
+Root cause: `botNameCache` (message-store) Map module-level tanpa invalidasi →
+nama bot ter-cache selamanya per proses.
+
+**Fix**: cache pindah ke `globalThis` (proses sama, instance modul beda — pola
+decisions/003) + export `invalidateBotName(botId)`; route `PATCH /api/bots/[id]`
+panggil saat `name` berubah. Mention BARU pakai nama baru (pesan lama tetap, sebab
+mention diresolusi saat persist).
+
+---
+
+## 2026-06-18 — Fix: ambang SLA tak persist + diagram tak refresh; rename "Setting SLA"
+
+**Bug 1 (persist)**: ubah menit → simpan → buka ulang nilai lama. Root cause: cache
+`cachedThresholds` di `tracker.ts` module-level → custom server (monitor) & route
+Next instance terpisah (decisions/003), `invalidateSlaThresholds()` cuma kena
+instance route; cache TANPA TTL → tak pernah sembuh. **Fix**: pindah cache ke
+`globalThis.slaThresholds` (satu proses, dibagi semua instance + monitor).
+
+**Bug 2 (diagram)**: ubah ambang tak berdampak ke "Kecepatan Balas". Root cause:
+`/api/sla` (compliance/distribusi dihitung server pakai thresholds) di-fetch sekali
+saat mount. **Fix**: ekstrak `loadSummary()` + refetch di `onSaved` dialog (bareng
+`loadPending`).
+
+**UI**: tombol & judul dialog "Ambang" → **"Setting SLA"**.
+
+---
+
+## 2026-06-18 — Feature: reply/quote bubble + mention → nama (bot → @nama-bot)
+
+**Trigger**: (1) bubble reply tak menampilkan kutipan pesan yang dibalas; (2) saat
+bot di-mention, teks tampil `@70725864054986` (LID mentah) bukan `@nama-bot`.
+
+**Perubahan kode**:
+- `prisma/schema.prisma` +`Message.quotedId/quotedText/quotedSender` · migrasi
+  `20260618060000_message_quoted` (applied).
+- `src/lib/baileys/message-store.ts`:
+  - `getContextInfo()` (unwrap → ambil contextInfo dari node konten apa pun).
+  - `applyMentions()`: ganti `@<userpart>` → `@<nama>`. Bot (match `sock.user.id`/
+    `.lid` via `botUserparts`) → nama bot (`botNameCached`); mention lain → resolusi
+    nama (`resolveSenderName` by phone) bila ada. Mutasi `content.text` (preview &
+    teks tersimpan konsisten).
+  - `buildQuoted()`: preview pesan dibalas dari DB by `stanzaId` (fallback isi
+    `quotedMessage`); `quotedSender` = nama bot bila `fromMe`, else `senderName`.
+  - `jidToPhone()` helper (PN langsung / LID via mapping).
+- `src/lib/types.ts`: `MessageView` +`quotedText/quotedSender` + mapper.
+- `src/components/chat-client.tsx`: komponen `QuotedPreview` (aksen kiri + sender +
+  preview) di atas konten bubble.
+
+**Verifikasi**: `tsc --noEmit` bersih; migrasi applied. ⚠️ `prisma generate` EPERM
+(dev server kunci DLL) → user stop dev → `npx prisma generate` → restart.
+
+---
+
+## 2026-06-18 — Fix+UI: dedup blacklist SLA + redesign dialog Ambang
+
+**Bug**: klik "Abaikan" (blacklist cepat) dari kartu → entri kembar di dialog
+Blacklist. Root cause: `POST /api/sla/exclusions` selalu `create` tanpa dedup.
+**Fix**: idempoten — `findFirst` (identifier, scope, botId) → kembalikan yang ada
+(200) bila sudah ada, baru `create` jika belum. Unique Postgres tak dipakai karena
+`botId` NULL (GLOBAL) dianggap distinct. Plus guard in-flight di
+`dashboard-live-client.tsx` (`blacklistingRef`) cegah balapan dua klik.
+
+**UI**: `sla-threshold-dialog.tsx` didesain ulang — pita zona proporsional
+(Cepat/Mulai lambat/Terlambat) + penanda menit di batas zona + stepper terpusat
+ber-aksen warna. Tetap pakai token desain (brand/warn/danger).
+
+**Catatan**: "Rata-rata Balas" (mean) vs "Median Balas" (p50) memang beda angka —
+keduanya dari `vals` yang sama di `/api/sla`; mean tertarik outlier (balasan sangat
+lambat), median tahan outlier. Bukan bug.
+
+---
+
+## 2026-06-18 — Feature: display name pengirim GRUP (konsisten dgn sidebar)
+
+**Trigger**: di thread grup, pengirim tampil pakai pushName mentah ("andra"),
+beda dgn sidebar yg resolve ke nama lengkap (Alvamitra). Nomor sama → nama beda.
+
+**Perubahan kode**:
+- `src/lib/baileys/display-name.ts`: ekstrak inti `pickName()` (Alvamitra→kontak→
+  pushName) dipakai bersama DIRECT & grup; tambah cache Alvamitra in-memory by
+  nomor (TTL 1 jam, +negatif) agar tak query DB prod tiap pesan; export baru
+  `resolveSenderName()` (return nama, tanpa tulis DB). `resolveInitialName` kini
+  pakai `pickName` (perilaku DIRECT tetap).
+- `src/lib/baileys/message-store.ts`: helper `groupSenderPhone(msg, sock)`
+  (participant/participantAlt → pnDigits, fallback `getPNForLID`); pesan grup masuk
+  LIVE (`downloadMedia`) → `senderName` diresolusi via `resolveSenderName` sebelum
+  `message.create`. History sync tetap pushName (hemat).
+
+**Tanpa**: perubahan frontend (`MessageBubble` sudah render `senderName`), migrasi.
+
+---
+
+## 2026-06-18 — Feature: ambang SLA dinamis (UI) + blacklist SLA (UI) + section "Sedang Chat"
+
+**Trigger**: meniru dashboard SLA project lama (`C:\Workspace\BogorCCTV\chatbot`):
+admin set menit warning/breach via UI, blacklist percakapan dari SLA, plus section
+"Sedang Chat".
+
+**Temuan**: backend ambang (`SlaConfig` + `/api/sla/config`) & blacklist
+(`SlaExclusion` + `/api/sla/exclusions`) SUDAH lengkap & admin-guarded — kurang UI.
+Bug: `getPendingView`/`rehydratePending` tak filter exclusions.
+
+**Perubahan kode**:
+- `src/lib/sla/tracker.ts`: `getPendingView` skip `isExcluded` (read-path otoritatif,
+  tutup bug rehydrate); tambah `getActiveView(botIds?)` untuk "Sedang Chat" (DIRECT
+  ≤1 jam, bukan pending, bukan blacklist; take 50→max 24).
+- `src/lib/types.ts`: +`SlaActiveItem`.
+- `src/app/api/sla/pending/route.ts`: balas `{ pending, active, thresholds }`.
+- `src/components/sla-threshold-dialog.tsx` (baru): stepper menit 1–60 → PATCH config.
+- `src/components/sla-blacklist-dialog.tsx` (baru): kelola exclusions (list/add/delete).
+- `src/components/dashboard-live-client.tsx`: lane 2-kolom (Belum Dibalas + Sedang
+  Chat), tombol "Abaikan" per kartu, header "Ambang"/"Blacklist", gating admin via
+  `/api/auth/me`.
+
+**Map**: `sla.md`, `dashboard-ui.md`, `api-routes.md` diperbarui.
+
+---
+
+## 2026-06-18 — Change: SLA jam-kerja otomatis per-bot (hapus toggle global "Hanya jam kerja")
+
+**Trigger**: User minta metrik SLA mengikuti jadwal jam kerja PER-BOT — bot dengan
+`workingHours.enabled` ikut jam kerja, bot tanpa jadwal ikut wall-clock — bukan
+toggle global yang menyamaratakan semua bot.
+
+**Temuan**: perilaku per-bot **sudah ada di data**. `ResponseMetric.businessHoursMs`
+dihitung per-bot saat tracking via `businessHoursBetween()`; untuk bot tanpa jam
+kerja fungsi itu mengembalikan wall-clock penuh → `businessHoursMs === responseMs`.
+Jadi "selalu pakai businessHoursMs" = persis perilaku per-bot yang diminta. Pending
+lane (`getPendingView`) & monitor sudah selalu per-bot. **Tak ada perubahan backend.**
+
+**Perubahan kode (frontend saja)**:
+- `dashboard-live-client.tsx`: hapus state `businessHours` + checkbox header; fetch
+  ringkasan selalu `?businessHours=1` (dep effect → `[]`); tambah caption
+  "mengikuti jam kerja tiap bot".
+- `perf/reply-report-client.tsx`: hapus `BusinessHoursToggle` + pembacaan param;
+  selalu `businessHours=1` (dep → `[days]`).
+- `perf/filters.tsx`: hapus fungsi `BusinessHoursToggle` (tak ada pemakai).
+- Param `businessHours` di `/api/sla` & `/api/sla/reply-report` dibiarkan (default
+  true) demi kompatibilitas; client tak lagi mengirim variasinya.
+
+**Map**: `modules/sla.md` diperbarui (businessHoursMs per-bot + toggle dihapus).
+
+---
+
+## 2026-06-18 — Feature: display name percakapan berprioritas (Alvamitra > contact > pushName)
+
+**Trigger**: User minta nama pengguna tampil di chat dgn urutan sumber jelas
+(spec di chat.md). Riset Baileys contact/pushName + cek schema Alvamitra.
+
+**Temuan data (cek prod via mysql2)**:
+- `tb_data_pengguna` kolom asli `Nama_Depan/Nama_Belakang/Nomor_Telpon` (BUKAN
+  `no_hp`); ada kolom `lid` tapi **KOSONG di semua 2787 baris** → match by NOMOR.
+- Baileys `Contact`: `name` (address-book), `notify` (pushName); event
+  `contacts.upsert/update` + `messaging-history.set.contacts`.
+
+**Keputusan (ADR 008)**: rank `nameSource` (alvamitra>contact>pushname), fallback
+nomor/JID di UI. Resolusi Alvamitra by phone, **bound 1x/percakapan** (cache di
+`Conversation.name`).
+
+**Perubahan kode**:
+- `prisma/schema.prisma` +`Conversation.nameSource` · migrasi
+  `20260618050000_conversation_name_source` (applied).
+- `src/lib/phone.ts` (baru): normalisasi (`phoneCandidates` 62/0/polos).
+- `external-db/alvamitra.ts`: `findNamaByPhone` (REPLACE spasi/-/+ di SQL, IN
+  kandidat). **Diverifikasi vs prod**: 081617466671/+62.../62... → match "Admin".
+- `baileys/display-name.ts` (baru): `resolveInitialName`, `upgradeConversationName`, rank.
+- `baileys/message-store.ts`: panggil resolusi saat `nameSource===null`.
+- `baileys/bot-manager.ts`: handler `contacts.upsert/update` + history `.set`
+  → `persistContacts` (isi `WhatsAppContact`, upgrade nama via contacts.update).
+- UI (`chat-client.tsx`): sudah pakai `name ?? phoneNumber ?? jidUser` (no change).
+
+**File `map/` diupdate**: `decisions/008-display-name-priority.md` (baru),
+`modules/display-name.md` (baru), `modules/external-db.md`, `INDEX.md`.
+
+**Verifikasi**: `tsc --noEmit` bersih; migrasi applied; query Alvamitra teruji.
+**`prisma generate` EPERM** (dev server kunci DLL) → **user wajib stop dev →
+`npx prisma generate` → restart** sebelum tes (kolom `nameSource` + model
+`whatsAppContact` belum ada di client runtime). Runtime WA end-to-end belum diuji.
+
+---
+
+## 2026-06-18 — UI: KPI dashboard + card antrean klik→buka percakapan
+
+**Trigger**: User minta ganti KPI "Median/p95" + card "Belum Dibalas" buang preview
+pesan & klik langsung buka percakapan terkait.
+
+**Perubahan**:
+- `/api/sla` summary +`todayConversations` (count Conversation `lastMessageAt ≥`
+  tengah malam WIB, ikut botFilter).
+- `dashboard-live-client.tsx`: KPI "Median Balas"→"Percakapan Hari Ini",
+  "p95 Balas"→"Rata-rata Balas" (`avgMs`, lebih mudah dimengerti). Card antrean:
+  buang preview `lastText`; href → `/dashboard/chat?c=<conversationId>`.
+- `/api/conversations/[id]` +`GET` (satu `ConversationView`) — fallback auto-open.
+- `chat-client.tsx`: baca `?c=` saat mount → buka percakapan (dari list awal atau
+  fetch satuan). `openConversation` jadi `useCallback`.
+
+**File `map/` diupdate**: `modules/api-routes.md`.
+
+**Verifikasi**: file-file ini **bersih** di `tsc`. ⚠️ Ada 2 error tsc PRE-EXISTING di
+`lib/baileys/display-name.ts` (`nameSource`) dari kerja paralel — `nameSource` ada di
+`schema.prisma` tapi belum di Prisma Client → **wajib stop dev → `npx prisma generate`
+→ restart** (DLL terkunci). Bukan dari perubahan ini.
+
+---
+
+## 2026-06-18 — UI: dashboard SLA di-upgrade meniru ops dashboard project lama
+
+**Trigger**: User minta tingkatkan layout dashboard SLA, isi & layout seperti SLA
+dashboard di `C:\Workspace\BogorCCTV\chatbot` (project lama).
+
+**Referensi lama** (`frontend/app/(dashboard)/dashboard/page.tsx`): full-height tanpa
+scroll halaman — header+PulseDot, KPI strip 4, chart "Kecepatan Balas" (legend +
+3 stat box + histogram berwarna per-ambang), lane "Belum Dibalas" merah/all-clear
+dengan tiles countdown + fullscreen "Fokus", lane "Sedang Chat".
+
+**Diterapkan ke project baru** (pakai design-system token, BUKAN hardcode hex lama):
+- `dashboard-live-client.tsx` rewrite: header + PulseDot status socket, KPI strip
+  (Menunggu Dibalas / Kepatuhan SLA / Median / p95), chart 7 hari (legend + stat box
+  + histogram diwarnai per bucket vs threshold — `BUCKET_LOWER_SEC` sejajar
+  `percentile.ts` EDGES), lane "Belum Dibalas" tiles countdown live (pakai
+  `displayedMs`/`ticking` yang sudah ada) merah/all-clear, fullscreen halaman +
+  "Fokus" antrean (Fullscreen API, 2 ref). Ikon inline SVG (project tak punya lucide).
+- `use-socket.ts` +`onConnectionChange` (non-breaking) → indikator "Tersambung".
+
+**Tidak direplikasi**: lane "Sedang Chat" (tak ada endpoint chat aktif/idle di project
+baru), dialog SLA threshold/exclusion (sudah jadi halaman Pengaturan terpisah),
+"Chat Aktif"/"Percakapan Hari Ini" KPI (tak ada data volume).
+
+**File `map/` diupdate**: `modules/dashboard-ui.md`.
+
+**Verifikasi**: `tsc --noEmit` bersih; pola class token+opacity sudah ada precedent.
+**Belum diverifikasi visual di browser** (butuh dev server + bot + data SLA).
+
+---
+
+## 2026-06-18 — Feature: koneksi DB eksternal MySQL (smartjmp + alvamitra)
+
+**Trigger**: User mau hubungkan 2 DB lain (SmartJMP, Alvamitra) untuk data produk
+dll, selain Postgres utama chatbot. Minta template, diisi via env.
+
+**Keputusan (AskUserQuestion + ADR 007)**: keduanya **MySQL**, **read+write**.
+Pakai driver `mysql2` (pool per DB), BUKAN Prisma multi-client (skema bukan milik
+kita → tak perlu introspeksi). Postgres utama tetap Prisma.
+
+**Yang dibuat**:
+- `src/lib/external-db/mysql-pool.ts` — factory `getMysqlPool`, pool cache di
+  `globalThis` (pola prisma/io, decisions/003), lazy + `namedPlaceholders`.
+- `external-db/smartjmp.ts`, `external-db/alvamitra.ts` — pool + query TEMPLATE
+  (tabel `products` contoh, wajib disesuaikan skema asli).
+- `.env`/`.env.example` +`SMARTJMP_DATABASE_URL`/`ALVAMITRA_DATABASE_URL`.
+- Dependency baru: `mysql2 ^3.22.5`.
+
+**File `map/` diupdate**: `decisions/007-external-mysql-databases.md` (baru),
+`modules/external-db.md` (baru), `INDEX.md`.
+
+**Verifikasi**: `tsc --noEmit` bersih. Belum diuji koneksi nyata (butuh kredensial
+asli + skema tabel sebenarnya).
+
+**Pertanyaan**: skema asli SmartJMP/Alvamitra; perlu SSL/TLS?
+
+---
+
+## 2026-06-18 — Fix: counter "Belum Dibalas" beku (regresi tick) → tick aware jam-kerja
+
+**Trigger**: User lapor badge mandek "6d", cuma berubah saat refresh → mengira socket
+realtime mati.
+
+**Root cause**: di perbaikan realtime sebelumnya, tick wall-clock lokal DIBUANG total
+demi hindari divergensi → counter jadi beku antar-refetch (cuma naik tiap poll 60s).
+Untuk item yang masih menunggu (di bawah ambang warning) memang tak ada event socket,
+jadi tampak "stuck". Socket tidak mati — animasi naiknya yang hilang.
+
+**Fix** (desain `ticking`, bukan `tier`):
+- `getPendingView` kirim `elapsedMs` jam-kerja + `ticking` (bot dalam jam kerja).
+  `SlaPendingItem.tier` → `ticking`. Route balikkan `thresholds` lagi.
+- `dashboard-live-client.tsx`: tick 1s, `displayedMs = elapsedMs + (now - fetchedAt)`
+  **hanya saat `ticking`** (beku di luar jam kerja, tak divergen). Tone dihitung client
+  dari elapsed tampil vs thresholds.
+
+**File `map/` diupdate**: `modules/sla.md` (Interface, Logika Inti realtime).
+
+**Verifikasi**: `tsc --noEmit` bersih. Runtime belum diuji; perlu user lihat angka
+naik per detik + kirim pesan baru utk cek refetch socket. Wajib restart/dev-rebuild.
+
+**Catatan**: `src/lib/types.ts` sempat ter-revert sebagian (section SLA hilang) saat
+kerja paralel fitur PN-LID — sudah ditambahkan ulang dengan desain `ticking`.
+
+---
+
+## 2026-06-18 — Feature: tampilkan nomor telepon (PN) dari LID di chat logs
+
+**Trigger**: User minta nomor telepon asli dari LID (`@lid`) tampil di chat logs
+menggantikan LID; riset dokumentasi Baileys + rancang best practice + terapkan.
+
+**Riset Baileys (7.0.0-rc13)**:
+- `key.remoteJidAlt` membawa PN saat `remoteJid` LID di chat non-grup
+  (`decode-wa-message.js:180`) — sinkron, tanpa lookup.
+- `sock.signalRepository.lidMapping.getPNForLID(lid)` (store auto-diisi saat
+  pesan masuk, `decode-wa-message.js:19`) — fallback async.
+
+**Keputusan (ADR 006)**: JANGAN ubah `remoteJid` (kunci routing/dedup/SLA).
+Tambah `Conversation.phoneNumber` (display). Resolve: alt dulu, fallback mapping
+fire-and-forget (pola = resolusi nama grup).
+
+**Perubahan kode**:
+- `prisma/schema.prisma` +`Conversation.phoneNumber` · migrasi
+  `20260618040000_conversation_phone_number` (applied).
+- `baileys/message-store.ts`: `pnDigits`, `pnFromAlt`, set saat create/update +
+  fallback `getPNForLID`.
+- `lib/types.ts`: `ConversationView.phoneNumber` + mapper.
+- `components/chat-client.tsx`: `convNumber()` = `phoneNumber ?? jidUser`, dipakai
+  di judul daftar & header.
+
+**File `map/` diupdate**: `decisions/006-lid-to-pn-display.md` (baru),
+`modules/chat-logging.md`.
+
+**Verifikasi**: `tsc --noEmit` bersih; migrasi applied. **`prisma generate` gagal
+EPERM** (DLL terkunci dev server) → **user wajib stop dev → `npx prisma generate`
+→ restart** sebelum tes (jika tidak, persist pesan throw "Unknown arg phoneNumber").
+Runtime end-to-end belum diuji.
+
+**Catatan scope**: SLA pending & dead-air list masih tampil LID (sumber beda).
+
+---
+
+## 2026-06-18 — Audit sinkronisasi + perbaikan drift (api-routes, dashboard, modul baru)
+
+**Trigger**: `/map-audit` menemukan drift besar; user minta terapkan semua rekomendasi.
+
+**Temuan audit**:
+- `api-routes.md` basi berat — hanya 6 endpoint padahal kode punya ~43 (sla, scoring,
+  conversations subroute, users, knowledge, access-control, dll).
+- `dashboard-ui.md` belum mencerminkan reorg IA: root `/dashboard` kini SLA live,
+  bot pindah ke `/dashboard/bots`, hub `performance/*`.
+- Domain besar tanpa modul: SLA, scoring, RAG, access-control.
+
+**Yang dikerjakan** (via 4 Explore agent paralel → tulis dokumen):
+- `modules/api-routes.md` — **rewrite penuh**: 3 bentuk auth (session/admin/X-API-Key
+  cron), RBAC fail-open, semua endpoint per domain + efek samping non-obvious.
+- `modules/dashboard-ui.md` — peta route→komponen pasca reorg, 3 grup sidebar, hub Performa.
+- `modules/sla.md` — **baru**: human-handled gate, `globalThis.slaPending` instance-bridge,
+  dua waktu (wall-clock/business-hours), monitor 30s, rehydrate, `trackMessage` routing.
+- `modules/scoring.md`, `modules/rag.md`, `modules/access-control.md` — **baru**.
+- `INDEX.md` — peta cepat tambah 4 modul + refresh tanggal.
+
+**Gaps ditutup** (terkonfirmasi via kode):
+- RAG pakai embedding Json + cosine JS (BUKAN pgvector existing bot lain) — Wave 7.
+- Handler auto-reply `messages.upsert` sudah terpasang (Wave 1).
+- Migrasi `sla_upgrade` + RBAC sudah ada di `prisma/migrations/` (status PENDING di
+  entri lama usang).
+
+**Tidak ada perubahan kode** — murni dokumentasi map.
+
+**Catatan**: seluruh kerja Wave 1-8 masih **uncommitted** (git log berhenti di chat
+logging `d35f685`). Di luar scope map, tapi risiko kehilangan kerja.
+
+---
+
+## 2026-06-18 — Feature: salam harian terpisah + bot selalu menjawab
+
+**Trigger**: User uji `berapa harga cctv` → dibalas AI (rantai terbukti utuh).
+Lalu minta perubahan perilaku salam: salam = pesan TERPISAH, time-based
+(pagi/siang/sore/malam WIB), sekali/hari pada kontak pertama; dan bot harus
+SELALU menjawab — berapa kali pun disapa (hapus pembungkaman sapaan berulang).
+
+**Keputusan (AskUserQuestion)**: salam dikirim pada **kontak pertama hari itu apa
+pun pesannya**; batas WIB **pagi <11, siang 11-14, sore 15-18, malam ≥19**.
+
+**Perubahan kode**:
+- `ai/greeting.ts` +`timeGreeting(now?)` (salam WIB via Intl).
+- `ai/auto-reply.ts`: kontrak `generateAutoReply` `string|null` → **`string[]`**
+  (daftar pesan berurutan; [] = diam). Salam harian di-push sbg pesan terpisah
+  (lepas dari intent), lalu balasan AI. Blok "bungkam sapaan telanjang berulang"
+  DIHAPUS. closedMessage/needsHuman ikut kontrak array.
+- `baileys/bot-manager.ts` `maybeAutoReply`: kirim tiap bubble berurutan (loop).
+
+**File `map/` diupdate**: `modules/ai-reply.md` (Interface, Alur Gate #9-11,
+Gotchas).
+
+**Verifikasi**: `tsc --noEmit` bersih. Reset `lastGreetedAt=NULL` di conversation
+test agar salam muncul saat demo. **Runtime end-to-end belum diuji** (butuh user
+kirim pesan baru; dev-server auto-rebuild+restart saat file disimpan).
+
+---
+
+## 2026-06-18 — Debug: AI tak balas (BotAiConfig.enabled=false, bukan bug)
+
+**Trigger**: User lapor bot tidak auto-reply, "log tidak ada error".
+
+**Root cause (terkonfirmasi via DB)**: query `wabot-pg` (port 5433) →
+`BotAiConfig.enabled=f` untuk bot andra, meski toggle modal tampak ON. Pipeline
+berhenti di gate `if (!config.enabled) return null` ([auto-reply.ts:62]) → return
+null tanpa throw → tak ada error log. Semua pesan (termasuk "iyaa" GENERAL, bukan
+hanya "hai") didiamkan, jadi BUKAN greeting-gate.
+
+**Insight diagnostik**: "tidak balas + log bersih" = gate hulu, BUKAN provider/env.
+Toggle modal = state form; baru persist setelah klik Simpan (PATCH upsert benar,
+bukan bug backend). Beda dari kasus 405/model-invalid yang ADA error log.
+
+**File `map/` diupdate**: `modules/ai-reply.md` (Gotchas dipertajam: cek
+`enabled` DB sbg tersangka #1 + query verifikasi).
+
+**Tidak ada perubahan kode** — usage issue (belum di-Simpan).
+
+---
+
+## 2026-06-18 — Dokumentasi modul AI reply (orchestrator auto-reply)
+
+**Trigger**: User minta map sedikit, terutama tentang AI reply.
+
+**Yang dipelajari**: Pipeline auto-reply (`ai/auto-reply.ts`) selama ini tak punya
+module sendiri — `ai-layer0.md` cuma cover choke point provider (L0). Padahal
+*kebijakan* balasan (gate berurutan, klasifikasi, memory, handoff) ada di L1.
+Hal non-obvious yang dicatat: urutan gate murah→mahal, `needsHuman` set
+`takenOver=true` PERSISTEN (bukan jeda), anti-loop berlapis (orchestrator +
+bot-manager `notify`+rate-limit), history belum di-fence (gap L4).
+
+**File `map/` diupdate**:
+- `modules/ai-reply.md` — **baru**, dokumentasi orchestrator L1.
+- `INDEX.md` — peta cepat: pisah baris ai-layer0 (L0) vs ai-reply (L1).
+
+**Pertanyaan yang muncul**:
+- [ ] Akurasi `classifyHybrid` saat `AI_CLASSIFY_ENABLED` belum diuji nyata.
+- [ ] Fencing history menyeluruh (hardening L4) belum ada.
+
+---
+
+## 2026-06-18 — Fix: burst SLA tak tertutup saat balasan keluar
+
+**Trigger**: User lapor percakapan sudah dibalas tapi tetap muncul di "Belum Dibalas".
+
+**Root cause**: `bot-manager.ts` hanya memanggil `trackMessage` saat
+`type === "notify"`. Echo pesan **terkirim** (balasan manual) datang via
+`messages.upsert` dengan `type === "append"`, bukan "notify" → cabang OUTBOUND
+`trackMessage` tak jalan → burst tak ditutup di Map. Poll 30s memunculkannya lagi
+(penghapusan optimistik client di-undo).
+
+**Fix**:
+- `bot-manager.ts`: panggil `trackMessage` untuk **OUTBOUND apa pun type-nya**
+  (`direction === "OUTBOUND" || type === "notify"`); INBOUND tetap hanya "notify".
+- `tracker.ts`: guard — outbound dengan `timestamp < inboundAt` (echo riwayat
+  lama) tidak menutup burst.
+
+**Verifikasi**: typecheck bersih. Wajib restart server.
+
+---
+
+## 2026-06-18 — Fix: SLA tidak melacak (pending Map bukan globalThis)
+
+**Trigger**: User lapor percakapan yang sudah take-over + AI off TIDAK masuk SLA.
+
+**Root cause**: `lib/sla/tracker.ts` menyimpan `pending` Map sebagai variabel
+modul biasa. Tapi BotManager/monitor (custom server) & route `/api/sla/pending`
+(bundle Next) = **instance modul terpisah** (decisions/003). `trackMessage`
+mengisi Map di instance custom-server; route membaca Map kosong di instance Next
+→ antrian "Belum Dibalas" selalu kosong meski gate human-handled benar.
+Regresi sejak `/api/sla/pending` diubah baca `getPendingSnapshot()` (bukan DB).
+
+**Fix**: `pending` di-back ke `globalThis.slaPending` (1 proses → globalThis
+dibagi kedua instance). Konsisten dengan pola singleton BotManager/io/prisma.
+
+**Catatan perilaku** (bukan bug): SLA hanya membentuk entri saat ADA pesan
+customer yang menunggu balasan manusia (pesan terakhir INBOUND). Toggle
+takeover/AI-off baru berdampak pada pesan masuk BERIKUTNYA, atau setelah restart
+(`rehydratePending` scan DB). ResponseMetric (ringkasan `/api/sla`) lewat DB,
+jadi tak terdampak bug ini.
+
+**Verifikasi**: typecheck bersih. Wajib restart server agar berlaku.
+
+---
+
+## 2026-06-18 — Fix: auto-reply gagal (OpenWebUI 405 + model invalid)
+
+**Trigger**: User lapor log `auto-reply gagal — OpenWebUI generate gagal (405)`.
+
+**Root cause (terkonfirmasi via curl)**: dua bug konfigurasi `.env`:
+1. `OPENWEBUI_BASE_URL="https://gpt.alvamitra.com/api"` → provider menambah
+   `/api/chat/completions` → URL ganda `/api/api/...` → **405**. Fix: buang `/api`
+   (host saja).
+2. `AI_DEFAULT_MODEL="glm-4.7"` → endpoint balas 400 "Model not found". Id valid =
+   **`glm-4.7:cloud`** (tes balas sungguhan). Fix: ganti ke `:cloud`.
+
+**Aksi**: edit `.env` (base host saja + model `:cloud`). `.env.example` sudah benar
+(host root). Catat gotcha di `modules/ai-layer0.md`.
+
+**Wajib**: restart server (`npm start`/`npm run dev`) — env dibaca saat boot. Jika
+ada bot dengan `BotAiConfig.model` lawas di DB, ubah lewat modal Edit (kosongkan =
+pakai default).
+
+---
+
+## 2026-06-18 — Reorganisasi IA: Dashboard (SLA live) + Performance hub
+
+**Trigger**: User minta SLA live ada di halaman Dashboard, Bot dipindah ke menu
+sendiri, Performance jadi hub analitik dengan sub-halaman (pola source). Plan via
+EnterPlanMode + AskUserQuestion (semua sub-halaman; transcript viewer ditunda
+sampai layer AI kuat; dashboard fokus tanpa "Sedang Chat").
+
+**Routing**: root `/dashboard` kini = **DashboardLiveClient** (SLA live);
+bots dipindah ke **`/dashboard/bots`** (`bots/page.tsx`). Hub
+`/dashboard/performance` (layout + `PerfTabs`) → redirect ke `leaderboard`;
+sub: `leaderboard`, `agents/[botId]` (drilldown), `reply-report`, `dead-air`,
+`transcripts` (placeholder — ditunda, gated layer AI).
+
+**Sidebar** (`sidebar.tsx`): dikelompokkan MONITORING (Dashboard, Performa) /
+OPERASI (Bot, Percakapan) / SISTEM (Akun, Pengaturan); key `dashboard` baru,
+`bots`→`/dashboard/bots`, ikon + `activeKey` diperbarui.
+
+**Komponen baru**: `charts.tsx` (Stat/Histogram/StackedBar/Sparkline/EmptyState
++fmt), `perf/filters.tsx` (TimeRangeFilter/AgentFilter/BusinessHoursToggle —
+**query-param driven**, shareable), `dashboard-live-client.tsx`, `perf/perf-tabs.tsx`,
+`perf/{leaderboard,agent,reply-report,dead-air}-client.tsx`. `performance-client.tsx`
+lama dihapus (digantikan). `accounts-client` PAGE_OPTS +`dashboard`.
+
+**Endpoint**: reuse semua (`/api/sla*`, `/api/scoring/leaderboard`, `/agents/[botId]`).
+Tanpa schema/migrasi.
+
+**Verifikasi**: `next build` sukses (semua route terdaftar). Catatan: `tsc`
+standalone bisa error sesaat karena `.next/dev/types` basi (dev server mati) —
+`next build` regenerasi types & authoritative. Belum diuji visual di browser.
+
+---
+
+## 2026-06-18 — SLA upgrade ke production-grade (mengikuti pola source)
+
+**Trigger**: User minta pelajari SLA source, analisis, tingkatkan. Keputusan
+(AskUserQuestion): **SLA hanya untuk balasan MANUSIA** (bot AI-off ATAU
+percakapan di-takeover; balasan AI tidak dihitung); **rekam dua waktu**
+(wall-clock + jam-kerja, default tampil jam-kerja); sertakan 3 ekstra.
+
+**Schema** (migrasi `sla_upgrade`): `ResponseMetric` +`businessHoursMs`
++`withinBusinessHours`; model `DeadAirIncident` (+enum `DeadAirState`),
+`BotPerformanceSnapshot`.
+
+**Tracker** (`lib/sla/tracker.ts` rework): gate human-handled (`getBotMetaMap`
+cache aiEnabled+workingHours), fix exclusion scope (GLOBAL+PER_BOT), Pending
+diperkaya (name/lastText/emitted flags), catat dua waktu via
+`businessHoursBetween`/`isWithinWorkingHoursAt`, `getPendingSnapshot`,
+`rehydratePending` (pulih saat restart), `evictStale`.
+
+**Baru**: `lib/sla/monitor.ts` (loop 30s: alert `sla:alert` warning/breach +
+jadwal dead-air sweep 15m + snapshot harian), `lib/sla/dead-air.ts`,
+`lib/sla/snapshot.ts`, `lib/sla/percentile.ts`. `working-hours.ts`
++`isWithinWorkingHoursAt`/`businessHoursBetween` (refactor `partsInZone`).
+`realtime.ts`+`emitSlaAlert`, `use-socket.ts`+`onSlaAlert`. `server.ts` boot:
+`rehydratePending()` + `startSlaMonitor(emitter)`.
+
+**Endpoints**: `/api/sla` (+p50/p95/distribution/?businessHours), `/api/sla/pending`
+(baca tracker, no N+1), `/api/sla/reply-report` (+p95), baru
+`/api/sla/dead-air`(+`/sweep`), `/api/sla/snapshot`(+`/run`) — sweep/run pakai
+admin atau `X-API-Key`.
+
+**Dashboard** (`performance-client.tsx`): toggle "Hanya jam kerja", tile
+p50/p95, histogram distribusi (div, Tailwind-safe), badge dead-air, alert
+realtime `onSlaAlert`.
+
+**Verifikasi**: `tsc` + `next build` sukses. **Migrasi applied** (Docker hidup).
+Belum diuji runtime end-to-end (butuh bot tersambung + pesan nyata).
+
+**Catatan**: hentikan proses `npm run dev` lama (PID lock query engine) untuk
+regenerate — sudah dihentikan; user perlu `npm run dev` ulang.
+
+---
+
+## 2026-06-18 — Redesign UI: dark mode + sidebar + design system
+
+**Trigger**: User minta tampilan modern, profesional, minimalis, clean, futuristik
+tipis. Keputusan via AskUserQuestion: **dark mode penuh · aksen hijau WhatsApp
+modern · sidebar kiri**.
+
+**Design system** (`src/app/globals.css`): token warna Tailwind v4 `@theme`
+(`bg-surface/text-muted/border-line/bg-brand`, brand `#25d97e`) + class reusable
+`@layer components` (`.card .input .btn-primary .btn-ghost .btn-danger .label
+.section-title`). Body dark + radial glow tipis + scrollbar gelap. Bug `font-family:
+Arial` lama dibuang (kini Geist).
+
+**Struktur nav**: top-nav (`dashboard-nav.tsx`) **diganti** sidebar kiri. Baru:
+`src/app/dashboard/layout.tsx` (server, fetch session sekali) + `src/components/
+sidebar.tsx` (`DashboardShell`: sidebar + drawer mobile + topbar + `children`,
+active via `usePathname`). Semua client **berhenti** render nav sendiri & wrapper
+`min-h-screen` luar; prop `isAdmin/allowedPages` dilepas dari client (kecuali
+guard server `requirePageAccess` tetap). `dashboard-nav.tsx` dihapus.
+
+**Restyle ke dark**: login, dashboard-client + bot-card + status-badge + qr-modal +
+bot-settings-modal, chat-client (+ bubble; `h-screen`→`h-full`), performance-client,
+accounts-client (+ edit modal), settings-client, profile-client.
+
+**Verifikasi**: `tsc --noEmit` + `next build` sukses. Tidak ada perubahan
+logika/handler/endpoint — murni presentasi + pemindahan nav ke layout.
+
+**Belum diuji runtime**: tampilan visual aktual di browser (build-only). Floating
+bulatan "N" di screenshot lama = indikator dev Next/SDK, bukan kode app.
+
+---
+
+## 2026-06-17 — Gap-closing pasca-crosscheck (investigasi paralel → integrasi)
+
+**Trigger**: User minta terapkan semua gap; 4 agen desain paralel (read-only)
+menghasilkan spec per domain, lalu diintegrasikan terpusat (1 migrasi) agar
+tidak bentrok.
+
+**Keputusan**: blacklist-only (buang whitelist); clear-memory non-destruktif
+(`memoryResetAt`); `allowedPages` kosong = semua (fail-open); export CSV (tanpa
+dep); SLA reply-report ringkas; `CRON_API_KEY` untuk cron eksternal.
+
+**WhatsApp engine**: kirim media dari dashboard (`sendMedia` + route + tombol 📎),
+grace period 4s pasca-QR, mark-read + `unreadCount` (badge), edit/revoke pesan,
+kompresi gambar (sharp), resolusi nama grup otomatis, `reconnectFresh` (regen QR).
+
+**AI**: hybrid classifier (rule+AI, gated `AI_CLASSIFY_ENABLED`) + audit
+`MessageClassification`; greeting gate harian; `memoryResetAt` di buildHistory.
+
+**API**: `/auth/me`, `/profile`(+password), `/health`, api-key cron, blacklist
+refactor, conversation search/read/memory/delete/export/send-media, message
+edit/revoke, bot regenerate-qr/connection-status, SLA config/exclusions/
+reply-report/pending, scoring leaderboard/agents/backfill. RBAC helper
+`botIdFilterFor/canAccessPage/requirePageAccess` + enforce di halaman.
+
+**Frontend**: halaman Profil; nav guard per-halaman + link Profil; chat search +
+unread badge + mark-read + kirim media + responsif mobile + status edit/revoke;
+live "Belum Dibalas" di Performa; modal edit izin user di Akun.
+
+**Verifikasi**: `tsc` + `next build` sukses. Dependency baru: `sharp`.
+
+**⚠️ Migrasi DB akumulatif PENDING** (Docker mati): blacklist (drop listType),
+SlaConfig, SlaExclusion, MessageClassification, WhatsAppContact, +kolom
+Conversation (unreadCount/lastGreetedAt/memoryResetAt) & Message (editedAt/revoked).
+
+**Belum dikerjakan (spec siap)**: vision/multimodal, prompt-template versioning,
+dead-air detection, contact-sync display-name penuh, profile-picture cache,
+charts/histogram di Performa.
+
+---
+
+## 2026-06-17 — Wave 3-8: Layered AI stack + RBAC + analytics + RAG + UI
+
+**Trigger**: User minta lanjutkan semua wave.
+
+- **Wave 3** (L1 penuh): `AiService.generateStructured` (JSON output toleran
+  code-fence), deteksi human-handoff rule-based → auto set `takenOver` + pesan
+  estafet.
+- **Wave 4** (RBAC + access control): `UserRole`, izin granular
+  (`allBotsAccess/allowedBots/allowedPages`), `getSessionUser/getAdminUser/botFilterFor`,
+  login tolak nonaktif + `lastLoginAt`. Model `AccessControl` + `lib/ai/access-control.ts`
+  (blacklist/whitelist, whitelist-mode) terintegrasi ke auto-reply. API `users`,
+  `access-control`. Seed admin → role ADMIN.
+- **Wave 5** (SLA): model `ResponseMetric`, `lib/sla/tracker.ts` (burst in-memory,
+  inbound→reply), endpoint `GET /api/sla`.
+- **Wave 6** (scoring): model `TranscriptScore`, `lib/scoring/scorer.ts` (5 KPI
+  via structured output), `POST /api/scoring` + `POST /api/scoring/cron` (untuk
+  scheduler eksternal — TIDAK menyentuh bundle server).
+- **Wave 7** (RAG L2): **embedding Json + cosine di JS** (BUKAN pgvector — lebih
+  compact di skala ini; pgvector existing milik bot lain). `provider.embed`,
+  `AiService.embed`, model `KnowledgeChunk`, `lib/ai/rag.ts` (chunk/ingest/retrieve),
+  inject ke system prompt (gated `AI_RAG_ENABLED`). API `knowledge`.
+- **Wave 8** (frontend): `DashboardNav` (shared, admin-aware), halaman
+  `performance` (SLA + leaderboard), `accounts` (CRUD user RBAC), `settings`
+  (access control + knowledge base). Polish kartu bot + BotSettingsModal.
+
+**Verifikasi**: `tsc --noEmit` + `next build` sukses tiap wave.
+
+**⚠️ Belum terverifikasi runtime** (butuh infra): RAG (perlu model embedding +
+`AI_RAG_ENABLED`), kualitas scoring, alur WA end-to-end. **Migrasi DB akumulatif
+PENDING** — Docker mati saat implementasi.
+
+---
+
+## 2026-06-17 — Wave 1-2: Auto-reply AI + kontrol operasional
+
+**Trigger**: Permintaan user — terapkan fitur migrasi dari `chatbot`. Scope
+dipersempit (AskUserQuestion): standalone (tanpa AlvaMitra/SmartJMP), arsitektur
+Layered AI Stack (gambar dev), provider OpenWebUI + multi-provider.
+
+**Wave 1 — otak bot (sambung `AiService` → `messages.upsert`)**:
+- `ai/intent.ts` (L1 rule-based → temperature), `ai/memory.ts` (history dari
+  tabel `Message`, tanpa store terpisah), `ai/auto-reply.ts` (orchestrator).
+- `ai-service.generateReply` jadi multi-provider fallback chain
+  (`AI_FALLBACK_PROVIDERS`). Auto-reply hanya untuk `type==="notify"` (anti
+  balas history), hanya INBOUND (anti loop). L4 fencing/scrub aktif di jalur ini.
+
+**Wave 2 — kontrol operasional**:
+- Schema: `Bot.groupMentionEnabled`, `Bot.workingHours` (Json), `Conversation.takenOver`.
+- `ai/working-hours.ts` (timezone-aware via Intl, default Asia/Jakarta),
+  `ai/rate-limit.ts` (anti-spam in-memory per botId:jid).
+- Grup: balas saat di-@mention (quoted), gated `groupMentionEnabled`.
+- API: `PATCH /api/bots/[id]` (settings + AI config), `PUT /api/conversations/[id]/takeover`.
+- UI: `BotSettingsModal` (toggle AI, prompt, temperature, grup, jam kerja),
+  badge "AI aktif" di kartu bot, tombol takeover di chat.
+
+**Verifikasi**: `tsc --noEmit` + `next build` sukses.
+
+**⚠️ Migrasi DB PENDING**: schema berubah tapi Docker dev mati saat
+implementasi. Wajib `npm run db:migrate` sebelum run (kolom baru belum ada di DB).
+
+---
+
 ## 2026-06-17 — Chat logging (catat percakapan customer/bot/grup)
 
 **Trigger**: Permintaan user — halaman chat untuk mencatat semua percakapan,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUserId, unauthorized } from "@/lib/session";
 import { toConversationView } from "@/lib/types";
+import { buildBlockedChecker } from "@/lib/ai/access-control";
 
 // Daftar percakapan (opsional filter by botId), terbaru di atas.
 export async function GET(req: Request) {
@@ -14,7 +15,11 @@ export async function GET(req: Request) {
     take: 200,
   });
 
+  const isBlocked = await buildBlockedChecker([
+    ...new Set(conversations.map((c) => c.botId)),
+  ]);
+
   return NextResponse.json({
-    conversations: conversations.map(toConversationView),
+    conversations: conversations.map((c) => toConversationView(c, isBlocked(c))),
   });
 }

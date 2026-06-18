@@ -27,6 +27,17 @@ export async function POST(req: Request) {
       { status: 401 },
     );
   }
+  if (!user.isActive) {
+    return NextResponse.json(
+      { error: "Akun dinonaktifkan" },
+      { status: 403 },
+    );
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastLoginAt: new Date() },
+  });
 
   const token = await createSessionToken(user.id);
   const res = NextResponse.json({ ok: true });

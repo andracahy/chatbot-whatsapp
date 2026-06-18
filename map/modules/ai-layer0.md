@@ -1,7 +1,17 @@
 # Modul: AI Layer 0 (fondasi balasan AI)
 
 > **Tanggung jawab**: Satu choke point untuk SEMUA panggilan AI; provider pluggable.
-> **Last updated**: 2026-06-17
+> **Last updated**: 2026-06-18
+
+## ⚠️ Gotcha config (penyebab umum auto-reply gagal)
+- **`OPENWEBUI_BASE_URL` = HOST SAJA**, tanpa `/api`. Provider sudah menambah
+  `/api/chat/completions`. Kalau env diisi `https://host/api`, jadi
+  `/api/api/...` → **HTTP 405 Method Not Allowed** (error "Semua provider AI gagal").
+- **Model harus id yang valid persis.** Di `gpt.alvamitra.com`, chat pakai varian
+  **`glm-4.7:cloud`** — `glm-4.7` polos → 400 "Model not found". Cek id via
+  `GET {host}/api/models`. Default ada di `AI_DEFAULT_MODEL`; override per-bot di
+  `BotAiConfig.model` (kosongkan untuk pakai default). Model `:cloud` lama bisa
+  di-*retire* (mis. glm-4.6) → 400 dengan pesan retired.
 
 ## Lokasi
 - Source: `src/lib/ai/`

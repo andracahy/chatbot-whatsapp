@@ -12,10 +12,17 @@ async function main() {
     throw new Error("ADMIN_PASSWORD wajib di-set di .env");
   }
   const passwordHash = await hashPassword(password);
+  // Admin penuh + akses semua bot (RBAC Wave 4).
   await prisma.user.upsert({
     where: { username },
-    create: { username, passwordHash },
-    update: { passwordHash },
+    create: {
+      username,
+      passwordHash,
+      role: "ADMIN",
+      allBotsAccess: true,
+      displayName: "Administrator",
+    },
+    update: { passwordHash, role: "ADMIN", allBotsAccess: true },
   });
   // eslint-disable-next-line no-console
   console.log(`Admin di-seed: ${username}`);

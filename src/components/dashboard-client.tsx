@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { BotRole, BotStatus } from "@prisma/client";
 import { ROLE_LABELS, type BotView } from "@/lib/types";
 import { useSocket } from "@/hooks/use-socket";
 import { BotCard } from "@/components/bot-card";
 import { QrModal } from "@/components/qr-modal";
+import { BotSettingsModal } from "@/components/bot-settings-modal";
+import { Select } from "@/components/ui/select";
 
 const ROLES = Object.keys(ROLE_LABELS) as BotRole[];
 
@@ -16,13 +16,14 @@ export default function DashboardClient({
 }: {
   initialBots: BotView[];
 }) {
-  const router = useRouter();
   const [bots, setBots] = useState<BotView[]>(initialBots);
   const [qrDataUrls, setQrDataUrls] = useState<Record<string, string>>({});
   const [qrBotId, setQrBotId] = useState<string | null>(null);
+  const [settingsBotId, setSettingsBotId] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
 
-  // Form buat bot
+  // Form buat bot (dalam modal)
+  const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [role, setRole] = useState<BotRole>("SALES");
   const [creating, setCreating] = useState(false);
@@ -64,6 +65,7 @@ export default function DashboardClient({
         ...prev,
       ]);
       setName("");
+      setShowCreate(false); // tutup modal buat bot
       setQrBotId(bot.id); // buka modal QR realtime
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal membuat bot");
@@ -102,84 +104,53 @@ export default function DashboardClient({
     }
   }
 
-  async function onLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
-  }
-
   const qrBot = useMemo(
     () => bots.find((b) => b.id === qrBotId) ?? null,
     [bots, qrBotId],
   );
+  const settingsBot = useMemo(
+    () => bots.find((b) => b.id === settingsBotId) ?? null,
+    [bots, settingsBotId],
+  );
 
   return (
-    <div className="min-h-screen bg-zinc-100">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-          <h1 className="text-lg font-semibold text-zinc-900">WA Bot Manager</h1>
-          <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard/chat"
-              className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
-            >
-              Percakapan
-            </Link>
-            <button
-              onClick={onLogout}
-              className="text-sm font-medium text-zinc-500 hover:text-zinc-900"
-            >
-              Keluar
-            </button>
+    <>
+      <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">Bot</h1>
+            <p className="mt-1 text-sm text-muted">
+              Kelola koneksi WhatsApp & balasan AI tiap bot.
+            </p>
           </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8">
-        {/* Form buat bot */}
-        <form
-          onSubmit={onCreate}
-          className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-end"
-        >
-          <div className="flex-1 space-y-1">
-            <label className="text-sm font-medium text-zinc-700">
-              Nama Bot
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="mis. Sales Bogor 1"
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-emerald-500"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-zinc-700">Role</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as BotRole)}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-emerald-500 sm:w-44"
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="submit"
-            disabled={creating}
-            className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
-          >
-            {creating ? "Membuat..." : "Buat Bot"}
+          <button onClick={() => setShowCreate(true)} className="btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Tambah Bot
           </button>
-        </form>
+        </div>
 
         {/* Daftar bot */}
         {bots.length === 0 ? (
-          <p className="py-12 text-center text-sm text-zinc-400">
-            Belum ada bot. Buat bot pertama di atas.
-          </p>
+          <div className="card flex flex-col items-center gap-3 px-4 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="7" width="16" height="12" rx="2.5" />
+                <path d="M12 7V4M9 12h.01M15 12h.01M9 16h6" />
+              </svg>
+            </span>
+            <p className="text-sm font-medium text-ink">Belum ada bot</p>
+            <p className="text-sm text-muted">
+              Mulai dengan menambahkan bot pertama.
+            </p>
+            <button
+              onClick={() => setShowCreate(true)}
+              className="btn-primary mt-1"
+            >
+              Tambah Bot
+            </button>
+          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {bots.map((bot) => (
@@ -189,12 +160,92 @@ export default function DashboardClient({
                 busy={busyIds.has(bot.id)}
                 onShowQr={(b) => setQrBotId(b.id)}
                 onReconnect={onReconnect}
+                onSettings={(b) => setSettingsBotId(b.id)}
                 onDelete={onDelete}
               />
             ))}
           </div>
         )}
-      </main>
+      </div>
+
+      {showCreate && (
+        <div
+          className="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => !creating && setShowCreate(false)}
+        >
+          <form
+            onSubmit={onCreate}
+            onClick={(e) => e.stopPropagation()}
+            className="modal-pop card w-full max-w-md overflow-hidden p-0 shadow-2xl"
+          >
+            {/* Aksen atas */}
+            <div className="h-1 w-full bg-gradient-to-r from-brand/0 via-brand to-brand/0" />
+
+            <div className="flex items-center gap-3 px-5 py-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-brand-line">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="4" y="7" width="16" height="12" rx="2.5" />
+                  <path d="M12 7V4M9 12h.01M15 12h.01M9 16h6" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-semibold leading-tight text-ink">
+                  Tambah Bot Baru
+                </h2>
+                <p className="text-xs text-muted">
+                  Hubungkan nomor WhatsApp baru
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-surface-2 hover:text-ink"
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4 border-t border-line px-5 py-5">
+              <div className="space-y-1.5">
+                <label className="label">Nama Bot</label>
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="mis. Sales Bogor 1"
+                  className="input"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="label">Role</label>
+                <Select
+                  value={role}
+                  onChange={(v) => setRole(v as BotRole)}
+                  options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-line bg-bg-soft/50 px-5 py-4">
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="btn-ghost"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={creating || !name.trim()}
+                className="btn-primary"
+              >
+                {creating ? "Membuat..." : "Buat Bot"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {qrBot && (
         <QrModal
@@ -204,6 +255,18 @@ export default function DashboardClient({
           onClose={() => setQrBotId(null)}
         />
       )}
-    </div>
+
+      {settingsBot && (
+        <BotSettingsModal
+          bot={settingsBot}
+          onClose={() => setSettingsBotId(null)}
+          onSaved={(updated) =>
+            setBots((prev) =>
+              prev.map((b) => (b.id === updated.id ? updated : b)),
+            )
+          }
+        />
+      )}
+    </>
   );
 }

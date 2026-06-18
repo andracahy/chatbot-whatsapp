@@ -8,9 +8,15 @@ export function resolveAiConfig(
 ): ResolvedAiConfig {
   const provider = botConfig?.provider || process.env.AI_PROVIDER || "openwebui";
   const model = botConfig?.model || process.env.AI_DEFAULT_MODEL || "llama3.1";
+  // Fallback chain dari env, mis. AI_FALLBACK_PROVIDERS="anthropic,openai".
+  const fallbackProviders = (process.env.AI_FALLBACK_PROVIDERS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s && s !== provider);
   return {
     enabled: botConfig?.enabled ?? false,
     provider,
+    fallbackProviders,
     model,
     systemPrompt: botConfig?.systemPrompt ?? "",
     temperature: botConfig?.temperature ?? 0.7,

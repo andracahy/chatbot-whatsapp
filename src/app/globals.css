@@ -1,26 +1,274 @@
 @import "tailwindcss";
 
+/*
+  Design system — WA Bot Manager (dark, hijau modern, futuristik tipis).
+  Token warna di @theme jadi utility Tailwind (bg-surface, text-muted, bg-brand…).
+  Class komponen (.card/.input/.btn-*) ditulis CSS biasa + var() — TIDAK @apply —
+  supaya selalu ter-render baik di dev (Turbopack) maupun build.
+*/
+@theme {
+  /* Permukaan — kontras jelas antar-lapis */
+  --color-bg: #0b0e11;
+  --color-bg-soft: #0e1217;
+  --color-surface: #161b22;
+  --color-surface-2: #1e242c;
+  --color-surface-3: #2a323c;
+
+  /* Garis */
+  --color-line: rgba(255, 255, 255, 0.09);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* Teks */
+  --color-ink: #eef2f6;
+  --color-muted: #9aa7b4;
+  --color-faint: #5f6b78;
+
+  /* Brand — hijau WhatsApp modern */
+  --color-brand: #2bd576;
+  --color-brand-strong: #20b863;
+  --color-brand-ink: #04130b;
+  --color-brand-soft: rgba(43, 213, 118, 0.14);
+  --color-brand-line: rgba(43, 213, 118, 0.35);
+
+  /* Status */
+  --color-danger: #ff5f6e;
+  --color-danger-soft: rgba(255, 95, 110, 0.14);
+  --color-warn: #f5b13d;
+  --color-warn-soft: rgba(245, 177, 61, 0.14);
+  --color-info: #5b9dff;
+  --color-info-soft: rgba(91, 157, 255, 0.14);
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  body {
+    background:
+      radial-gradient(
+        1100px 560px at 50% -12%,
+        rgba(43, 213, 118, 0.08),
+        transparent 60%
+      ),
+      var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Scrollbar gelap tipis */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-surface-3) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--color-surface-3);
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: #36404b;
+    background-clip: padding-box;
+  }
+
+  ::selection {
+    background: var(--color-brand-soft);
+    color: var(--color-ink);
+  }
+
+  input,
+  textarea,
+  select {
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+  Komponen reusable — CSS eksplisit (var-based). DIBUNGKUS @layer components
+  agar utility Tailwind di JSX (flex, w-full, w-auto, py-2, resize-none) bisa
+  MENIMPA-nya — utilities dimuat di layer setelah components.
+*/
+@layer components {
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+  }
+
+.panel {
+  background: color-mix(in srgb, var(--color-surface) 75%, transparent);
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  backdrop-filter: blur(8px);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-ink);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.input::placeholder {
+  color: var(--color-faint);
+}
+.input:focus {
+  outline: none;
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-soft);
+}
+
+.label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.section-title {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-faint);
+}
+
+.btn-primary,
+.btn-ghost,
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    filter 0.15s;
+}
+.btn-primary:disabled,
+.btn-ghost:disabled,
+.btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--color-brand);
+  color: var(--color-brand-ink);
+  padding: 0.625rem 1.25rem;
+  border: 0;
+  box-shadow: 0 6px 24px -10px var(--color-brand);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-brand-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-muted);
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-line);
+  font-weight: 500;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  border-color: var(--color-line-strong);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--color-danger);
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-danger-soft);
+  font-weight: 500;
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+}
+
+  /* Sub-panel cekung untuk "card dalam card" (modal section) */
+  .subpanel {
+    background: var(--color-bg-soft);
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+  }
+}
+
+/* Animasi masuk modal */
+@keyframes overlayShow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modalShow {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.modal-overlay {
+  animation: overlayShow 0.16s ease-out;
+}
+.modal-pop {
+  animation: modalShow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay,
+  .modal-pop {
+    animation: none;
+  }
+}
+
+/*
+  Latar percakapan — corak halus agar tak terlalu polos (tema gelap, aksen hijau).
+  Lapisan: (1) glow brand lembut di atas untuk kedalaman, (2) dua kisi titik
+  saling-silang (putih tipis + hijau tipis, offset setengah sel) jadi tekstur
+  "anyaman titik" diagonal. Alfa sangat rendah → bubble tetap kontras & terbaca.
+*/
+.chat-canvas {
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(
+      900px 380px at 50% -10%,
+      rgba(43, 213, 118, 0.07),
+      transparent 58%
+    ),
+    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.6px),
+    radial-gradient(rgba(43, 213, 118, 0.05) 1px, transparent 1.6px);
+  background-size:
+    100% 100%,
+    26px 26px,
+    26px 26px;
+  background-position:
+    0 0,
+    0 0,
+    13px 13px;
 }

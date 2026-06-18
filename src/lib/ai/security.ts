@@ -16,8 +16,14 @@ export function fenceUntrustedText(text: string): string {
 
 /**
  * Bersihkan output model sebelum dikirim ke user (output scrubbing).
- * MVP: trim dan buang pembungkus markup yang tidak diinginkan.
+ * Buang token kontrol gaya `<|...|>` dan code-fence pembungkus di ujung —
+ * supaya payload injeksi yang lolos tak ikut terkirim mentah.
  */
 export function scrubOutput(text: string): string {
-  return text.trim();
+  return text
+    .replace(/<\|[^|>]*\|>/g, "") // token kontrol model (mis. <|im_end|>)
+    .trim()
+    .replace(/^```[a-zA-Z]*\s*/, "") // fence pembuka di awal
+    .replace(/\s*```$/, "") // fence penutup di akhir
+    .trim();
 }
