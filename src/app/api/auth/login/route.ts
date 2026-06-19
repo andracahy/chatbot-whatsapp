@@ -44,7 +44,13 @@ export async function POST(req: Request) {
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Default: secure di production. Override AUTH_COOKIE_SECURE="false" bila
+    // dilayani lewat HTTP (mis. LAN Synology http://192.168.x.x) — browser
+    // menolak menyimpan cookie Secure di koneksi non-HTTPS.
+    secure:
+      process.env.AUTH_COOKIE_SECURE === "false"
+        ? false
+        : process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
