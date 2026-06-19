@@ -12,7 +12,10 @@ export async function GET() {
       role: user.role,
       allBotsAccess: user.allBotsAccess,
       allowedBots: user.allowedBots,
+      allPagesAccess: user.allPagesAccess,
       allowedPages: user.allowedPages,
+      hasCrmApiKey: !!user.crmApiKey,
+      crmApiKeyUpdatedAt: user.crmApiKeyUpdatedAt,
     },
   });
 }

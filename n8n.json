@@ -1,0 +1,2900 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -4048,
+        2592
+      ],
+      "id": "85e39680-973a-4ad3-9c0e-e369bde56c6f",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "sales",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "id": "f9e4072a-fc1f-4cda-8021-cadbd36ded3e"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1a8ac556-f854-4326-bdf4-70e4d7b865de",
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "support",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c46daf9d-5ab3-4164-8711-c888d8d93a36",
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "service",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4fbc624b-2a0e-4bda-81e9-a774b9056abe",
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "greeting",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "info-intent-condition",
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "info",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -3760,
+        2304
+      ],
+      "id": "b9ade457-6110-4f45-aa0b-2e9847fccaf3",
+      "name": "Switch",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        1488
+      ],
+      "id": "d44e47d4-83e1-4b72-af7b-1caea2d20203",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ekstrak semua pasangan SKU dan Qty dari teks berikut:\n\n{{ $('Webhook').all()[0].json.query.text }}\n\nOutput HARUS berupa JSON array polos, valid, tanpa teks tambahan, tanpa penjelasan, tanpa format kode, tanpa backtick.\n\nFormat wajib:\n[\n  {\"SKU\": \"DS-29393\", \"Qty\": 3},\n  {\"SKU\": \"DS-7208-NI\", \"Qty\": 5}\n]\n\nAturan:\n1. Jika jumlah tidak disebutkan, gunakan default 1\n2. SKU harus sama persis seperti di teks (case sensitive)\n3. Qty harus berupa angka integer\n4. Output akhir hanya JSON array polos\n",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        1264
+      ],
+      "id": "1a77e2d9-1287-4378-8e6e-6c424f04bff8",
+      "name": "Sales Agent"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[\n  {\"SKU\": \"DS-2CE16D0T-IRF\", \"Qty\": 2},\n  {\"SKU\": \"DS-K1T341AMF\", \"Qty\": 4}\n]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -3280,
+        1488
+      ],
+      "id": "79b098cf-1dc7-4326-8cec-5c146687c487",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "alvabot-sales",
+          "mode": "list",
+          "cachedResultName": "alvabot-sales"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3408,
+        2288
+      ],
+      "id": "01bac254-cf59-467e-a4c1-bfc6cb3d18c9",
+      "name": "OpenAI Chat Model5",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Webhook').all()[0].json.query.text }}\nBerikan sapaan hangat dan profesional kepada customer dalam Bahasa Indonesia.\nGunakan nama customer jika tersedia: {{ $('Cari Pengguna').first().json.Username || '' }}\nMaksimal 20 kata. Akhiri dengan pertanyaan bantuan.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        2064
+      ],
+      "id": "d9278610-8594-4b8e-bad8-61352001a367",
+      "name": "Greeting Agent"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=PRIORITAS TERTINGGI: Analisis message TERKINI terlebih dahulu.\nHistory hanya digunakan jika message terkini BENAR-BENAR ambiguous.\n\nMessage TERKINI: {{ $('Webhook').all()[0].json.query.text }}\nNama Customer: {{ $('Cari Pengguna').all()[0].json.Nama_Depan || 'Customer' }}\n\nClassify intent berdasarkan TERKINI:\n\nKEYWORD RULES (cek dulu sebelum AI reasoning):\n- GREETING keywords: halo, hai, hi, hello, selamat pagi, selamat siang, selamat sore, selamat malam → \"greeting\"\n- SALES keywords: DS-, HIK-, DAH-, beli, pesan, order, harga, keranjang, cart, checkout → \"sales\"\n- INFO keywords: jam buka, jam operasional, alamat, lokasi, pembayaran, transfer, garansi, pengiriman, ongkir → \"info\"\n- SUPPORT keywords: rekomendasi, rekomen, saran, spesifikasi, spek, cocok untuk, yang bagus → \"support\"\n- SERVICE keywords: rma, return, servis, perbaikan, rusak, klaim, garansi rusak → \"service\"\n\nAI REASONING (jika tidak cocok keyword):\n1. Jika message terkini adalah greeting → \"greeting\"\n2. Jika message terkini menyebut SKU atau kata beli/pesan/harga → \"sales\"\n3. Jika message terkini tanya info umum toko → \"info\"\n4. Jika message terkini minta rekomendasi/spesifikasi → \"support\"\n5. Jika message terkini tanya RMA/service/perbaikan → \"service\"\n\nABAIKAN history jika message terkini sudah jelas intent-nya.\n\nOutput: satu kata lowercase (greeting/sales/info/support/service)",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -4112,
+        2368
+      ],
+      "id": "b4b99511-0211-41bd-8cc1-6d8930f0ea58",
+      "name": "Classify Agent"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -3072,
+        1760
+      ],
+      "id": "99241e54-a2fc-4fb5-85ff-25bf019eaeed",
+      "name": "Split Tag"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process tags dari Split Tag output\nconst excludeWords = ['camera','cctv','kamera','security','surveillance','sistem','produk','alat','bagus','jelek','murah','mahal','terbaik','recommended','rekomendasi','minta','tolong','dong','nih','ya','sih'];\n\n// Collect tags dari input (format: array of {Tag: \"...\"})\nconst rawTags = [];\nfor (const item of $input.all()) {\n  if (item.json && item.json.Tag) {\n    rawTags.push(item.json.Tag);\n  }\n}\n\n// Filter dan normalize tags\nconst tags = rawTags\n  .map(t => String(t).toLowerCase().trim())\n  .filter(t => t && !excludeWords.includes(t));\n\nconst uniqueTags = [...new Set(tags)];\n\nif (uniqueTags.length === 0) {\n  return [{\n    json: {\n      tags: [],\n      tag_count: 0,\n      sql_query: null,\n      search_terms: '',\n      message: 'Tidak ada spesifikasi teknis valid'\n    }\n  }];\n}\n\n// SCORING SYSTEM\nconst brands = ['hikvision','dahua','uniview','ezviz','hilook'];\nconst resolutions = ['2mp','4mp','5mp','8mp','1080p','4k'];\n\nconst scoreParts = [];\nuniqueTags.forEach(tag => {\n  let weight = 1;\n  if (brands.includes(tag)) weight = 3;\n  if (resolutions.includes(tag)) weight = 2;\n  scoreParts.push(\n    `(CASE WHEN (p.Id_Tag LIKE '%${tag}%' OR p.Nama_Produk LIKE '%${tag}%') THEN ${weight} ELSE 0 END)`\n  );\n});\n\nconst minMatchConditions = uniqueTags.map(tag =>\n  `(p.Id_Tag LIKE '%${tag}%' OR p.Nama_Produk LIKE '%${tag}%')`\n).join(' OR ');\n\nconst sqlQuery = `\nSELECT p.*,\n       (${scoreParts.join(' + ')}) AS relevance_score\nFROM tb_store_produk p\nWHERE p.Status='Aktif' \n  AND p.Id_Vendor='1' \n  AND p.Sellable_Stok > 0\n  AND (${minMatchConditions})\nHAVING relevance_score >= ${Math.ceil(uniqueTags.length * 0.5)}\nORDER BY relevance_score DESC, p.Sellable_Stok DESC\nLIMIT 10;`;\n\nreturn [{\n  json: {\n    tags: uniqueTags,\n    tag_count: uniqueTags.length,\n    sql_query: sqlQuery,\n    search_terms: uniqueTags.join(', ')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2848,
+        1760
+      ],
+      "id": "5b8e1b4c-06e1-4595-a1c7-2230420d6019",
+      "name": "Process Multiple Tags"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -2624,
+        1760
+      ],
+      "id": "bef898dd-04c4-4a1d-8253-4084c279e091",
+      "name": "Query Tags Produk",
+      "credentials": {
+        "mySql": {
+          "id": "Bjye74SOEYROM5en",
+          "name": "STAGING - ALVAMITRA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format hasil pencarian produk - Updated to match backend supportHandler.js\n// Consistent with alvabot-sales persona: professional, friendly, to-the-point\n// Added: Context-based order support - save recommendations to static data\n\nconst searchResults = $input.all();\nconst tagInfo = $('Process Multiple Tags').first().json;\nconst customerName = $('Cari Pengguna').first()?.json?.Username || 'Customer';\nconst contact = $('Convert Nomor').first()?.json?.nomorConvert || 'unknown';\n\n// Helper format harga\nfunction formatRupiah(num) {\n  num = Number(num) || 0;\n  return 'Rp ' + Math.round(num).toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n}\n\nconst products = searchResults\n  .filter(i => i.json && i.json.Id_Produk)\n  .map((i, idx) => ({\n    index: idx + 1,\n    id_produk: i.json.Id_Produk,\n    sku: i.json.SKU,\n    nama_produk: i.json.Nama_Produk,\n    harga_retail: parseFloat(i.json.Bukan_Harga_Anggota || 0),\n    stock: parseInt(i.json.Sellable_Stok || 0),\n    formatted_price: formatRupiah(parseFloat(i.json.Bukan_Harga_Anggota || 0))\n  }));\n\n// Urutkan (pakai relevansi jika ada, fallback nama produk)\nproducts.sort((a, b) =>\n  (b.relevance_score || 0) - (a.relevance_score || 0) ||\n  a.nama_produk.localeCompare(b.nama_produk)\n);\n\nlet message = `Halo ${customerName},\\n\\n`;\n\nif (products.length > 0) {\n  const searchTerm = tagInfo?.search_terms || 'produk';\n  const displayProducts = products.slice(0, 5); // Max 5 products\n  \n  // SAVE RECOMMENDATIONS to static data for context-based ordering\n  const staticData = $getWorkflowStaticData('global');\n  staticData[`recommendations_${contact}`] = {\n    products: displayProducts.map(p => ({\n      index: p.index,\n      sku: p.sku,\n      nama_produk: p.nama_produk,\n      harga: p.harga_retail,\n      stock: p.stock\n    })),\n    timestamp: Date.now(),\n    source: 'support_search'\n  };\n  \n  message += `Saya menemukan ${displayProducts.length} produk untuk \"${searchTerm}\":\\n\\n`;\n\n  displayProducts.forEach((p, idx) => {\n    message += `${idx + 1}. ${p.nama_produk}\\n`;\n    message += `   SKU: ${p.sku || '-'}\\n`;\n    message += `   Harga: ${p.formatted_price}\\n`;\n    if (p.stock > 0) {\n      message += `   Status: Ready\\n`;\n    } else {\n      message += `   Status: Back Order\\n`;\n    }\n    message += `\\n`;\n  });\n\n  message += `Untuk memesan, sebutkan nomor atau SKU produk yang diinginkan.\\n`;\n  message += `Contoh: \"pesan nomor 1\" atau \"DS-2CD1023G0-I 2 unit\"`;\n  \n} else {\n  message += `Maaf, tidak ada produk yang cocok dengan kata kunci \"${tagInfo?.search_terms || 'tersebut'}\".\\n\\n`;\n  message += `Silakan coba dengan kata kunci lebih spesifik, atau sebutkan brand tertentu (Hikvision, Dahua, Uniview).`;\n}\n\nreturn [{\n  json: {\n    message,\n    products,\n    search_info: {\n      tags: tagInfo?.tags || [],\n      total_results: products.length,\n      customer_name: customerName\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2400,
+        1760
+      ],
+      "id": "fdc397f0-77f7-4adc-a109-c821aebedb3a",
+      "name": "Format Search Results"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "tag-extraction",
+          "mode": "list",
+          "cachedResultName": "tag-extraction"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3472,
+        1888
+      ],
+      "id": "2d614d31-2c90-4211-b23f-6dffbec7959b",
+      "name": "OpenAI Chat Model4",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[{\"Tag\": \"4MP\"}, {\"Tag\": \"Hikvision\"}, {\"Tag\": \"outdoor\"}]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -3344,
+        1888
+      ],
+      "id": "7126850f-63d6-414d-b9f7-793dfebf518b",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Message: {{ $('Webhook').all()[0].json.query.text }}\nNama Customer: {{ $('Cari Pengguna').all()[0].json.Nama_Depan || 'Customer' }}\n\nEkstrak spesifikasi teknis produk CCTV dari pesan customer.\n\nKATEGORI TAG:\n- Resolusi: 2MP, 4MP, 5MP, 8MP\n- Brand: Hikvision, Dahua, Uniview, Hilook\n- Lokasi: outdoor, indoor, parking, warehouse\n- Fitur: Night Vision, Full Color, ColorVu, PoE, WiFi\n- Tipe: Dome, Bullet, PTZ, NVR, DVR\n\nFormat output: Array of {Tag: \"value\"}\nContoh: [{\"Tag\": \"4MP\"}, {\"Tag\": \"outdoor\"}]\n\nPeraturan:\n1. JANGAN include kata umum: Camera, CCTV, Kamera, Security\n2. Maksimal 5 tag\n3. Jika tidak ada spesifikasi, return array kosong []\n",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        1664
+      ],
+      "id": "12d22573-b74d-4ba4-b500-729cb328d436",
+      "name": "Tech Support Agent",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "products",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -2176,
+        1360
+      ],
+      "id": "456d950e-65be-4a73-aa17-261fe239795f",
+      "name": "Split Found Products",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  Id_Produk,\n  SKU,\n  Nama_Produk,\n  Sellable_Stok,\n  Bukan_Harga_Anggota AS Harga_Retail,\n  '{{ $json.SKU }}' AS Requested_SKU,\n  {{ $json.Qty }} AS Requested_Qty\nFROM tb_store_produk\nWHERE Status = 'Aktif'\n  AND Id_Vendor = '1'\n  AND (\n    SKU = '{{ $json.SKU }}'\n    OR SKU LIKE '%{{ $json.SKU }}%'\n    OR Nama_Produk LIKE '%{{ $json.SKU }}%'\n    OR LOWER(SKU) LIKE LOWER('%{{ $json.SKU }}%')\n    OR LOWER(Nama_Produk) LIKE LOWER('%{{ $json.SKU }}%')\n  )\nORDER BY \n  CASE \n    WHEN SKU = '{{ $json.SKU }}' THEN 1\n    WHEN SKU LIKE '{{ $json.SKU }}%' THEN 2\n    WHEN SKU LIKE '%{{ $json.SKU }}%' THEN 3\n    WHEN Nama_Produk LIKE '%{{ $json.SKU }}%' THEN 4\n    ELSE 5\n  END;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -2848,
+        1360
+      ],
+      "id": "903fc97a-30e4-4630-b2dd-3fffde14cf25",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "mySql": {
+          "id": "Bjye74SOEYROM5en",
+          "name": "STAGING - ALVAMITRA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node: Aggregate Products Results\n// Gabungkan hasil query DB + stock summary API + validasi stok\n// Updated: Integrate with Fetch Stock Summary node for accurate stock labels\n\n// --- Ambil hasil dari Fetch Stock Summary (current input)\nconst stockSummaryInput = $input.first()?.json || {};\n\n// --- Ambil hasil query SQL dari Execute a SQL query\nlet dbResults = [];\ntry {\n  dbResults = $('Execute a SQL query').all();\n} catch (e) {\n  console.warn('Could not get Execute a SQL query results:', e);\n}\n\n// --- Ambil daftar SKU asli dari Extract Multiple SKUs\nlet requestedSKUs = [];\ntry {\n  const ext = $('Extract Multiple SKUs').all();\n  if (Array.isArray(ext) && ext.length > 0) {\n    requestedSKUs = ext.map(it => ({\n      sku: (it.json.SKU || it.json.sku || '').toString().trim(),\n      qty: parseInt(it.json.Qty || it.json.qty || '1')\n    }));\n  }\n} catch (e) {}\n\n// --- Parse Stock Summary API response\nconst stockMap = new Map();\nif (stockSummaryInput.Status === 'Sukses' && stockSummaryInput.Data) {\n  const stockData = stockSummaryInput.Data;\n  for (const [skuKey, payload] of Object.entries(stockData)) {\n    if (!payload || payload.error) continue;\n    const normalized = (skuKey || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n    stockMap.set(normalized, {\n      stok_alvamitra: parseInt(payload.Stok?.Stok_Alvamitra || 0),\n      stok_vendor: parseInt(payload.Stok?.Stok_Vendor || 0),\n      sellable_total: parseInt(payload.Stok?.Sellable_Stok_Total || 0),\n      harga_untuk_saya: parseFloat(payload.Harga_Untuk_Saya || 0)\n    });\n  }\n}\n\n// --- Normalizer\nconst norm = s => (s || '').toString().trim().toLowerCase();\nconst normForStock = s => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n\n// --- Determine stock label (same logic as backend salesHandler.js)\nfunction getStockLabel(stokAlvamitra, stokVendor) {\n  if (stokAlvamitra > 0) return 'Ready';\n  if (stokVendor > 0) return 'Ready Dalam 3 - 5 Jam';\n  return 'Back Order';\n}\n\n// --- Simpan hasil query dalam map\nconst dbMap = new Map();\nfor (const item of dbResults) {\n  let dbProduct = null;\n  if (item.json) {\n    dbProduct = item.json;\n  }\n  if (dbProduct && dbProduct.SKU) {\n    dbMap.set(norm(dbProduct.Requested_SKU || dbProduct.SKU), dbProduct);\n  }\n}\n\n// --- Bangun array produk final\nconst products = [];\nfor (const req of requestedSKUs) {\n  const match = dbMap.get(norm(req.sku));\n\n  if (match) {\n    // Try to get stock info from API first\n    const stockInfo = stockMap.get(normForStock(match.SKU)) || {};\n    \n    // Use API data if available, otherwise fallback to DB\n    const stokAlvamitra = stockInfo.stok_alvamitra ?? parseInt(match.Sellable_Stok || 0);\n    const stokVendor = stockInfo.stok_vendor ?? 0;\n    const sellableTotal = stockInfo.sellable_total ?? parseInt(match.Sellable_Stok || 0);\n    const hargaRetail = stockInfo.harga_untuk_saya || parseFloat(match.Harga_Retail || 0);\n    \n    const sufficient = req.qty <= sellableTotal;\n    const readyLabel = getStockLabel(stokAlvamitra, stokVendor);\n\n    products.push({\n      requested_sku: req.sku,\n      requested_qty: req.qty,\n      found: true,\n      product_id: match.Id_Produk,\n      actual_sku: match.SKU,\n      nama_produk: match.Nama_Produk,\n      stock_available: sellableTotal,\n      stock_alvamitra: stokAlvamitra,\n      stock_vendor: stokVendor,\n      harga_retail: hargaRetail,\n      stock_sufficient: sufficient,\n      ready_label: readyLabel\n    });\n  } else {\n    products.push({\n      requested_sku: req.sku,\n      requested_qty: req.qty,\n      found: false,\n      product_id: null,\n      actual_sku: null,\n      nama_produk: null,\n      stock_available: 0,\n      stock_alvamitra: 0,\n      stock_vendor: 0,\n      harga_retail: 0,\n      stock_sufficient: false,\n      ready_label: 'Back Order'\n    });\n  }\n}\n\n// --- Valid products (langsung disaring di sini)\nconst validProducts = products.filter(p => p.found && p.stock_sufficient);\n\n// --- Summary\nconst summary = {\n  total_products: requestedSKUs.length,\n  found_products: products.filter(p => p.found).length,\n  not_found_products: products.filter(p => !p.found).length,\n  sufficient_stock: products.filter(p => p.found && p.stock_sufficient).length,\n  insufficient_stock: products.filter(p => p.found && !p.stock_sufficient).length,\n  valid_products: validProducts.length,\n  stock_api_success: stockSummaryInput.Status === 'Sukses'\n};\n\n// --- Return dengan nama field konsisten\nreturn [{\n  json: {\n    products,\n    valid_products: validProducts,\n    summary\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2400,
+        1360
+      ],
+      "id": "631f4dfb-f056-498e-ace4-5467e5c54800",
+      "name": "Aggregate Products Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract multiple SKUs from Sales Agent output or user input\n// Added: Context-based order support - \"pesan nomor 2\", \"1 dan 3\", dll\nconst salesOutput = $json.output;\nconst userInput = $('Webhook').all()[0].json.query.text;\nconst contact = $('Convert Nomor').first()?.json?.nomorConvert || 'unknown';\n\nlet items = [];\n\n// ========== STEP 1: Check for context-based order ==========\n// Pattern: \"pesan nomor 2\", \"no 1\", \"1 dan 3\", \"nomor 1 98 unit\"\nfunction extractContextBasedIndices(message) {\n  const lowerMsg = message.toLowerCase();\n  const indices = new Set();\n  const quantityMap = new Map();\n  \n  // Pattern untuk detect context-based order\n  const contextPatterns = [\n    /(?:pesan|order|beli|ambil|mau)\\s+(?:yang\\s+)?(?:nomor|no\\.?|#)\\s*(\\d+)/gi,\n    /(?:yang\\s+)?(?:nomor|no\\.?|#)\\s*(\\d+)/gi,\n    /^(\\d+)\\s*(?:aja|saja|dong)?$/i\n  ];\n  \n  for (const pattern of contextPatterns) {\n    let match;\n    while ((match = pattern.exec(lowerMsg)) !== null) {\n      const index = parseInt(match[1], 10);\n      if (index > 0 && index <= 10) indices.add(index);\n    }\n  }\n  \n  // Check \"1 dan 3\" pattern\n  const multiPattern = /(\\d+)\\s+dan\\s+(\\d+)/gi;\n  let multiMatch;\n  while ((multiMatch = multiPattern.exec(lowerMsg)) !== null) {\n    const idx1 = parseInt(multiMatch[1], 10);\n    const idx2 = parseInt(multiMatch[2], 10);\n    if (idx1 > 0 && idx1 <= 10) indices.add(idx1);\n    if (idx2 > 0 && idx2 <= 10) indices.add(idx2);\n  }\n  \n  if (indices.size === 0) return null;\n  \n  // Extract quantity for each index: \"nomor 1 98 unit\"\n  for (const index of indices) {\n    const qtyPatterns = [\n      new RegExp(`(?:nomor|no\\\\.?|#)\\\\s*${index}\\\\s+(\\\\d+)\\\\s*(?:unit|pcs|buah)?`, 'i'),\n      new RegExp(`^${index}\\\\s+(\\\\d+)\\\\s*(?:unit|pcs|buah)?`, 'i')\n    ];\n    \n    let qty = 1;\n    for (const pattern of qtyPatterns) {\n      const match = message.match(pattern);\n      if (match && match[1]) {\n        const parsedQty = parseInt(match[1], 10);\n        if (parsedQty > 10 || !indices.has(parsedQty)) {\n          qty = parsedQty;\n          break;\n        }\n      }\n    }\n    quantityMap.set(index, qty);\n  }\n  \n  return { indices: Array.from(indices), quantities: quantityMap };\n}\n\n// Check context-based order first\nconst contextResult = extractContextBasedIndices(userInput);\nif (contextResult) {\n  // Lookup from static data recommendations\n  const staticData = $getWorkflowStaticData('global');\n  const recommendations = staticData[`recommendations_${contact}`];\n  \n  if (recommendations && recommendations.products) {\n    // Check if recommendations are not too old (max 1 hour)\n    const age = Date.now() - (recommendations.timestamp || 0);\n    if (age < 3600000) {\n      for (const index of contextResult.indices) {\n        const product = recommendations.products.find(p => p.index === index);\n        if (product && product.sku) {\n          const qty = contextResult.quantities.get(index) || 1;\n          items.push({\n            json: {\n              SKU: product.sku,\n              Qty: qty,\n              from_context: true,\n              product_name: product.nama_produk\n            }\n          });\n        }\n      }\n    }\n  }\n  \n  // If found items from context, return early\n  if (items.length > 0) {\n    console.log('Context-based order:', items);\n    return items;\n  }\n}\n\n// ========== STEP 2: Try Sales Agent structured output ==========\nif (salesOutput) {\n  if (Array.isArray(salesOutput)) {\n    for (const item of salesOutput) {\n      if (item.SKU && item.SKU.includes(',')) {\n        const skus = item.SKU.split(',').map(s => s.trim());\n        let quantities = [];\n        if (item.Qty && item.Qty.toString().includes(',')) {\n          quantities = item.Qty.split(',').map(q => parseInt(q.trim()));\n        } else {\n          const qty = parseInt(item.Qty || '1');\n          quantities = skus.map(() => qty);\n        }\n        for (let i = 0; i < skus.length; i++) {\n          if (skus[i].match(/^[A-Z]{2,3}-/)) {\n            items.push({ json: { SKU: skus[i], Qty: quantities[i] || 1 } });\n          }\n        }\n      } else if (item.SKU || item.sku) {\n        items.push({ json: { SKU: item.SKU || item.sku, Qty: parseInt(item.Qty || item.qty || '1') } });\n      }\n    }\n  } else if (typeof salesOutput === 'object' && salesOutput.SKU) {\n    if (salesOutput.SKU.includes(',')) {\n      const skus = salesOutput.SKU.split(',').map(s => s.trim());\n      let quantities = [];\n      if (salesOutput.Qty && salesOutput.Qty.toString().includes(',')) {\n        quantities = salesOutput.Qty.toString().split(',').map(q => parseInt(q.trim()));\n      } else {\n        const qty = parseInt(salesOutput.Qty || '1');\n        quantities = skus.map(() => qty);\n      }\n      for (let i = 0; i < skus.length; i++) {\n        if (skus[i].match(/^[A-Z]{2,3}-/)) {\n          items.push({ json: { SKU: skus[i], Qty: quantities[i] || 1 } });\n        }\n      }\n    } else {\n      items.push({ json: { SKU: salesOutput.SKU, Qty: parseInt(salesOutput.Qty || '1') } });\n    }\n  }\n}\n\n// ========== STEP 3: Regex fallback from user input ==========\nif (items.length === 0 && userInput) {\n  const pattern = /([A-Z]{2,3}-[A-Z0-9\\-]+)(?:\\s*(?:x|×)?\\s*(\\d+)\\s*(?:unit|units|pcs|pieces|qty|buah)?)?/gi;\n  let match;\n  while ((match = pattern.exec(userInput)) !== null) {\n    const sku = match[1].toUpperCase();\n    const qty = match[2] ? parseInt(match[2]) : 1;\n    items.push({ json: { SKU: sku, Qty: qty } });\n  }\n  \n  if (items.length > 0 && items.every(item => item.json.Qty === 1)) {\n    const qtyListPattern = /(?:butuh|need|minta|want)\\s+([\\d,\\s]+)/i;\n    const qtyMatch = qtyListPattern.exec(userInput);\n    if (qtyMatch) {\n      const quantities = qtyMatch[1].split(',').map(q => parseInt(q.trim()));\n      for (let i = 0; i < Math.min(items.length, quantities.length); i++) {\n        items[i].json.Qty = quantities[i];\n      }\n    }\n  }\n}\n\nconsole.log('Extracted items:', items);\nreturn items.length > 0 ? items : [{json: {error: 'No SKUs found', input: userInput, context_checked: !!contextResult}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3072,
+        1360
+      ],
+      "id": "2bbe3ae1-e4f2-4ae2-9ec8-3f979bd47293",
+      "name": "Extract Multiple SKUs"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.alvamitra.com/api/alva_store/v1/abandon_cart/create.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Id_Pengguna",
+              "value": "={{ $('Cari Pengguna').all()[0].json.Id_Pengguna }}"
+            },
+            {
+              "name": "Organisasi_Kode",
+              "value": "={{ $('Cari Pengguna').all()[0].json.Organisasi_Kode }}"
+            },
+            {
+              "name": "Id_Produk",
+              "value": "={{ $json.product_id || $json.Id_Produk || 'not found' }}"
+            },
+            {
+              "name": "QTY",
+              "value": "={{ $json.requested_qty || $json.Requested_Qty || $json.qty || $json.Qty || 'not found' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1952,
+        1360
+      ],
+      "id": "7646b83a-25df-441f-b8d8-1a48709fe10f",
+      "name": "Api Cart"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================\n// set status api (fixed: no $items, robust pairedItem handling)\n// ==========================\n\nconst apiItems = $input.all(); // hasil dari node Api Cart (masing2 item)\nconst aggNode = $node[\"Aggregate Products Results\"];\nconst splitProducts = (aggNode && aggNode.json && aggNode.json.products) ? aggNode.json.products : [];\n\n// hasil akhir cart_response\nlet cart_response = { success: [], failed: [] };\n\n// iterate setiap item API\napiItems.forEach((item, index) => {\n  let apiOutput = item.json || {};\n\n  // parse jika API mengembalikan string pada field data\n  if (typeof apiOutput.data === \"string\") {\n    try {\n      const parsed = JSON.parse(apiOutput.data);\n      apiOutput = { ...apiOutput, ...parsed };\n    } catch (e) {\n      console.warn(\"Gagal parse JSON dari apiOutput.data:\", e);\n    }\n  }\n\n  // ====================\n  // cari matchedProduct dari pairedItem (lebih aman)\n  // ====================\n  let matchedProduct = null;\n\n  if (item.pairedItem && item.pairedItem.length > 0) {\n    // pairedItem[0] terkadang number atau object { item: X }\n    const p = item.pairedItem[0];\n    let pairIndex = null;\n    if (typeof p === \"number\") {\n      pairIndex = p;\n    } else if (typeof p === \"object\" && p !== null) {\n      // beberapa versi n8n menyimpan sebagai { item: X } atau { itemIndex: X }\n      pairIndex = p.item ?? p.itemIndex ?? p.index ?? null;\n      // juga handle kalau object berisi angka langsung\n      if (pairIndex === undefined && typeof p === \"object\") {\n        // nothing\n      }\n    }\n    if (pairIndex !== null && splitProducts[pairIndex]) {\n      matchedProduct = splitProducts[pairIndex];\n    }\n  }\n\n  // fallback: coba match berdasarkan fields API (Requested_SKU / SKU / Id_Produk)\n  if (!matchedProduct) {\n    const reqSkuFromApi = (apiOutput.Requested_SKU || apiOutput.SKU || apiOutput.Id_Produk || \"\").toString().trim();\n    if (reqSkuFromApi) {\n      matchedProduct = splitProducts.find(p =>\n        (p.requested_sku && p.requested_sku.toString().trim() === reqSkuFromApi) ||\n        (p.actual_sku && p.actual_sku.toString().trim() === reqSkuFromApi) ||\n        (p.product_id && String(p.product_id) === String(reqSkuFromApi))\n      );\n    }\n  }\n\n  // fallback akhir: pakai urutan index jika masih belum ketemu\n  if (!matchedProduct && splitProducts[index]) {\n    matchedProduct = splitProducts[index];\n  }\n\n  // Ambil requested sku & qty dari matchedProduct atau dari apiOutput\n  const requestedSku = matchedProduct?.requested_sku\n    || matchedProduct?.actual_sku\n    || apiOutput.Requested_SKU\n    || apiOutput.SKU\n    || (apiOutput.Id_Produk ? String(apiOutput.Id_Produk) : \"unknown\");\n\n  const qty = matchedProduct?.requested_qty || apiOutput.QTY || apiOutput.qty || 1;\n\n  // Tentukan sukses / gagal (sesuaikan check status sesuai API kamu)\n  const statusStr = (apiOutput.Status || apiOutput.status || \"\").toString().toLowerCase();\n  const isFailed = statusStr === \"gagal\" || statusStr === \"failed\" || apiOutput.error;\n\n  if (isFailed) {\n    cart_response.failed.push({\n      sku: requestedSku,\n      reason: apiOutput.Keterangan_Keranjang || apiOutput.Keterangan_Error || apiOutput.message || \"Gagal ditambahkan\"\n    });\n  } else {\n    cart_response.success.push({\n      sku: requestedSku,\n      qty: Number(qty)\n    });\n  }\n});\n\n// jika API tidak mengembalikan item sama sekali -> tandai api_error\nif (apiItems.length === 0) {\n  return [{\n    json: {\n      products: splitProducts,\n      cart_response,\n      api_error: true,\n      error_message: \"Cart API tidak merespons atau tidak mengembalikan data.\"\n    }\n  }];\n}\n\n// sukses normal\nreturn [{\n  json: {\n    products: splitProducts,\n    cart_response,\n    api_error: false\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        1360
+      ],
+      "id": "5f5b5cce-9893-409d-a3ce-82d5f4a940c6",
+      "name": "set status api"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================\n// Produk - Complete sales response formatter\n// Includes: stock labels, alternatives, cart summary\n// Added: Save alternatives to static data for context-based ordering\n// ==========================\nconst input = $input.first().json || {};\nconst products = input.products || [];\nconst cartResponse = input.cart_response || { success: [], failed: [] };\nconst summary = $('Aggregate Products Results').first()?.json?.summary || {};\nconst userName = $('Cari Pengguna').first()?.json?.Username || 'Customer';\nconst contact = $('Convert Nomor').first()?.json?.nomorConvert || 'unknown';\n\n// Get alternatives data\nlet alternativesData = null;\ntry {\n  alternativesData = $('Fetch Alternatives').first()?.json || null;\n} catch (e) {}\n\n// Get cart contents\nlet cartContents = null;\ntry {\n  cartContents = $('Fetch Cart Contents').first()?.json || null;\n} catch (e) {}\n\n// Helper format harga\nfunction formatRupiah(num) {\n  num = Number(num) || 0;\n  return 'Rp ' + Math.round(num).toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n}\n\n// Get stock status label\nfunction getStockLabel(product) {\n  if (product.ready_label) return product.ready_label;\n  const stokAlvamitra = product.stock_alvamitra || product.stock_available || 0;\n  const stokVendor = product.stock_vendor || 0;\n  if (stokAlvamitra > 0) return 'Ready';\n  if (stokVendor > 0) return 'Ready Dalam 3 - 5 Jam';\n  return 'Back Order';\n}\n\n// Mapping cart_response\nconst failedMap = new Map();\nfor (const f of cartResponse.failed) {\n  failedMap.set(f.sku, f.reason || 'Gagal ditambahkan ke keranjang');\n}\nconst successSet = new Set(cartResponse.success.map(s => s.sku));\n\nfunction matchSku(p) {\n  return successSet.has(p.requested_sku) || successSet.has(p.actual_sku);\n}\nfunction matchFailed(p) {\n  return failedMap.has(p.requested_sku) || failedMap.has(p.actual_sku);\n}\nfunction getFailedReason(p) {\n  return failedMap.get(p.requested_sku) || failedMap.get(p.actual_sku) || 'Gagal ditambahkan';\n}\n\n// Klasifikasi produk\nconst found = products.filter(p => p.found);\nconst notFound = products.filter(p => !p.found);\nconst addedToCart = found.filter(p => matchSku(p));\nconst insufficient = found.filter(p => !p.stock_sufficient && !matchSku(p));\nconst failedToCart = found.filter(p => matchFailed(p)).map(p => ({\n  sku: p.requested_sku || p.actual_sku,\n  reason: getFailedReason(p),\n  nama_produk: p.nama_produk\n}));\n\n// Build message\nlet message = `Halo ${userName},\\n\\n`;\n\n// Track recommendations for context-based ordering\nlet recommendationsToSave = [];\n\nif (input.api_error) {\n  message += `Terjadi masalah saat menghubungi sistem.\\nSilakan coba lagi nanti.\\n\\n`;\n} else {\n  // Success section\n  if (addedToCart.length > 0) {\n    message += `Berhasil ditambahkan ke keranjang:\\n\\n`;\n    addedToCart.forEach((p, i) => {\n      message += `${i + 1}. ${p.nama_produk || p.actual_sku}\\n`;\n      message += `   SKU: ${p.actual_sku || p.requested_sku}\\n`;\n      message += `   Qty: ${p.requested_qty} x ${formatRupiah(p.harga_retail)} = ${formatRupiah(p.harga_retail * p.requested_qty)}\\n`;\n      message += `   Status: ${getStockLabel(p)}\\n\\n`;\n    });\n  }\n\n  // Insufficient stock section\n  if (insufficient.length > 0) {\n    message += `Stok tidak mencukupi:\\n\\n`;\n    for (const p of insufficient) {\n      message += `${p.nama_produk || p.actual_sku}\\n`;\n      message += `SKU: ${p.actual_sku || p.requested_sku}\\n`;\n      message += `Diminta: ${p.requested_qty} | Tersedia: ${p.stock_available}\\n`;\n      message += `Status: ${getStockLabel(p)}\\n\\n`;\n    }\n  }\n\n  // Alternatives section (from Fetch Alternatives API)\n  if (alternativesData && alternativesData.Status === 'Sukses' && alternativesData.Data && alternativesData.Data.length > 0) {\n    message += `Produk alternatif yang tersedia:\\n\\n`;\n    const altProducts = alternativesData.Data.slice(0, 3);\n    altProducts.forEach((alt, i) => {\n      const altStock = alt.Stok || {};\n      let altLabel = 'Back Order';\n      if ((altStock.Stok_Alvamitra || 0) > 0) altLabel = 'Ready';\n      else if ((altStock.Stok_Vendor || 0) > 0) altLabel = 'Ready Dalam 3 - 5 Jam';\n      message += `${i + 1}. ${alt.Nama_Produk}\\n`;\n      message += `   SKU: ${alt.SKU}\\n`;\n      message += `   Harga: ${formatRupiah(alt.Harga_Untuk_Saya || 0)}\\n`;\n      message += `   Status: ${altLabel}\\n\\n`;\n      // Save for context-based ordering\n      recommendationsToSave.push({\n        index: i + 1,\n        sku: alt.SKU,\n        nama_produk: alt.Nama_Produk,\n        harga: parseFloat(alt.Harga_Untuk_Saya || 0),\n        stock: (altStock.Stok_Alvamitra || 0) + (altStock.Stok_Vendor || 0)\n      });\n    });\n    message += `Untuk memesan, balas \"pesan nomor 1\" atau sebutkan SKU.\\n\\n`;\n  }\n\n  // Not found section\n  if (notFound.length > 0) {\n    message += `Produk tidak ditemukan:\\n`;\n    for (const p of notFound) {\n      message += `- ${p.requested_sku} (Qty: ${p.requested_qty})\\n`;\n    }\n    message += `\\n`;\n  }\n\n  // Failed section\n  if (failedToCart.length > 0) {\n    message += `Gagal ditambahkan:\\n`;\n    for (const f of failedToCart) {\n      message += `- ${f.sku} - ${f.reason}\\n`;\n    }\n    message += `\\n`;\n  }\n\n  // Cart summary from API\n  if (cartContents && cartContents.Status === 'Sukses' && cartContents.Data && cartContents.Data.length > 0) {\n    const cartItems = cartContents.Data;\n    let totalQty = 0;\n    let totalPrice = 0;\n    cartItems.forEach(item => {\n      totalQty += Number(item.QTY) || 0;\n      totalPrice += (Number(item.QTY) || 0) * (Number(item.Harga_Untuk_Saya) || 0);\n    });\n    message += `Ringkasan Keranjang:\\n`;\n    message += `${cartItems.length} produk (${totalQty} unit) - ${formatRupiah(totalPrice)}\\n\\n`;\n  }\n\n  // Cart link\n  if (addedToCart.length > 0) {\n    const linkKeranjang = $('api link cart').first()?.json?.data?.link_pendek_url || $('api link cart').first()?.json?.data?.link_panjang;\n    if (linkKeranjang) {\n      message += `Checkout di sini:\\n${linkKeranjang}\\n\\n`;\n    }\n  }\n}\n\n// SAVE RECOMMENDATIONS to static data for context-based ordering\nif (recommendationsToSave.length > 0) {\n  const staticData = $getWorkflowStaticData('global');\n  staticData[`recommendations_${contact}`] = {\n    products: recommendationsToSave,\n    timestamp: Date.now(),\n    source: 'sales_alternatives'\n  };\n}\n\n// Fallback\nif (addedToCart.length === 0 && insufficient.length === 0 && notFound.length === 0 && failedToCart.length === 0 && !input.api_error) {\n  message += products.length > 0 ? `Produk ditemukan tapi tidak berhasil diproses.\\n\\n` : `Tidak ada produk yang diproses.\\n\\n`;\n}\n\nmessage += `Ada produk lain yang mau ditambahkan?`;\n\nreturn [{\n  json: {\n    message,\n    status: { added: addedToCart.length, insufficient: insufficient.length, notFound: notFound.length, failed: failedToCart.length },\n    addedToCart, insufficient, notFound, failedToCart,\n    link_keranjang: addedToCart.length > 0 ? $('api link cart').first()?.json?.data?.link_pendek_url : null,\n    recommendations_saved: recommendationsToSave.length\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        1360
+      ],
+      "id": "f298dee4-9a9b-4a6f-a79a-025ec183fb36",
+      "name": "Produk"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.bogorcctv.com/api/chatbot/generate_cart_link.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Id_Pengguna",
+              "value": "={{ $('Cari Pengguna').all()[0].json.Id_Pengguna }}"
+            },
+            {
+              "name": "Organisasi_Kode",
+              "value": "={{ $('Cari Pengguna').all()[0].json.Organisasi_Kode }}"
+            },
+            {
+              "name": "Username",
+              "value": "={{ $('Cari Pengguna').all()[0].json.Username }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1728,
+        1360
+      ],
+      "id": "43c4a592-0925-43a5-974d-a32abe2f0efe",
+      "name": "api link cart",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3aab66e-9668-4248-80a3-4afa4e18f67a",
+              "name": "message",
+              "value": "=Mohon maaf, saya kurang memahami permintaan Anda.\n\nSaya bisa membantu:\n- Cari produk: sebutkan spesifikasi (contoh: \"2mp outdoor\")\n- Proses pesanan: sebutkan kode produk (contoh: \"DS-2CE16D0T\")\n- Info toko: alamat dan jam operasional\n\nSilakan pilih, atau ketik pertanyaan Anda dengan lebih spesifik.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -3424,
+        2864
+      ],
+      "id": "7f169c84-bc14-4318-bf9d-e028d2bcee1c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.alvamitra.com/api/smartbot/v1/stock/summary_batch.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ skus: $input.all().map(i => i.json.SKU).filter(Boolean), Organisasi_Kode: $('Cari Pengguna').first().json.Organisasi_Kode || '20190815113219K54579' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2624,
+        1360
+      ],
+      "id": "00a97320-9367-4835-886b-614795ff99a1",
+      "name": "Fetch Stock Summary",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.alvamitra.com/api/alva_store/v1/abandon_cart/read_list.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Id_Pengguna",
+              "value": "={{ $('Cari Pengguna').first().json.Id_Pengguna }}"
+            },
+            {
+              "name": "Organisasi_Kode",
+              "value": "={{ $('Cari Pengguna').first().json.Organisasi_Kode }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1056,
+        1360
+      ],
+      "id": "e3eb16a8-8899-409d-9008-5e4ec3f4b473",
+      "name": "Fetch Cart Contents",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fetch Alternatives for out-of-stock products\n// Call PRODUK_TERKAIT_API for each insufficient stock product\n\nconst aggResults = $('Aggregate Products Results').first()?.json || {};\nconst products = aggResults.products || [];\nconst customer = $('Cari Pengguna').first()?.json || {};\n\n// Find products with insufficient stock\nconst insufficientProducts = products.filter(p => p.found && !p.stock_sufficient);\n\nif (insufficientProducts.length === 0) {\n  // No out-of-stock products, pass through\n  return [{ json: { alternatives: {}, has_alternatives: false } }];\n}\n\n// For n8n, we'll prepare the data for parallel API calls\n// Each item will be processed by the next HTTP node\nconst alternativesRequest = insufficientProducts.map(p => ({\n  product_id: p.product_id,\n  sku: p.actual_sku || p.requested_sku,\n  nama_produk: p.nama_produk,\n  Id_Pengguna: customer.Id_Pengguna,\n  Organisasi_Kode: customer.Organisasi_Kode\n}));\n\nreturn [{\n  json: {\n    insufficient_products: insufficientProducts,\n    alternatives_request: alternativesRequest,\n    has_insufficient: true,\n    customer\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1504,
+        1360
+      ],
+      "id": "af3af3cb-02b4-4885-bdf1-122d1308e6ce",
+      "name": "Prepare Alternatives Request",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "=https://stagingintranet.alvamitra.com/api/smartbot/v1/produk_terkait.php?Id_Produk={{ $json.alternatives_request[0]?.product_id || '' }}&Id_Pengguna={{ $('Cari Pengguna').first().json.Id_Pengguna }}&Organisasi_Kode={{ $('Cari Pengguna').first().json.Organisasi_Kode }}&limit=3",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1280,
+        1360
+      ],
+      "id": "7294fdd2-fdc7-4596-8276-a116dae12522",
+      "name": "Fetch Alternatives",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Webhook').all()[0].json.query.text }}\n\nKamu adalah asisten informasi untuk toko CCTV. Berikan jawaban singkat dan informatif dalam Bahasa Indonesia.\n\nTopik yang bisa dijawab:\n- Jam operasional: Senin-Jumat 08:00-17:00, Sabtu 08:00-14:00, Minggu libur\n- Alamat: Jl. KH. Sholeh Iskandar No. 1, Bogor\n- Cara pembayaran: Transfer bank, COD (area Bogor)\n- Garansi: 1 tahun untuk semua produk\n- Pengiriman: JNE, J&T, Sicepat, GoSend (area Bogor)\n\nJawab dalam maksimal 50 kata. Jika pertanyaan di luar topik, sarankan untuk menghubungi CS.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        2464
+      ],
+      "id": "e0bd36b7-8c7b-4e97-a96e-2bf039c6fe91",
+      "name": "Info Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "alvabot-sales",
+          "mode": "list",
+          "cachedResultName": "alvabot-sales"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3408,
+        2688
+      ],
+      "id": "7a80a358-ecfe-4a2e-bae5-b72c096adfc9",
+      "name": "OpenAI Chat Model Info",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "info-response-msg",
+              "name": "message",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -3072,
+        2576
+      ],
+      "id": "066cb5fb-0846-4d02-a15a-ef560bdca653",
+      "name": "Info Response"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sales-msg-001",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -384,
+        1360
+      ],
+      "id": "76c2b68f-45c3-43cc-832d-3f324c88be98",
+      "name": "Set Sales Message"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "info-msg-001",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2848,
+        2576
+      ],
+      "id": "e891a4fb-c2de-45ef-8db2-ea7e4fbba6c1",
+      "name": "Set Info Message"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3408,
+        3280
+      ],
+      "id": "cd3e5947-d685-4d97-92d8-025e5f0f3593",
+      "name": "LLM Detect RMA",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Webhook').all()[0].json.query.text }}\n\nKlasifikasikan pesan di atas. Balas HANYA dengan satu kata:\n- rma (jika tentang return/tukar barang/klaim garansi/warranty)\n- service (jika tentang servis/perbaikan/status servis/progress)\n- both (jika keduanya atau tidak jelas)",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        3056
+      ],
+      "id": "7288a989-eb3a-430a-8991-ac1d4d131833",
+      "name": "Detect RMA Service Type"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI Agent output menjadi format yang dibutuhkan\nconst aiOutput = $input.first()?.json?.output || 'both';\nconst lower = aiOutput.toLowerCase().trim();\nconst originalText = $('Webhook').first()?.json?.query?.text || '';\n\nlet fetchType = 'both';\nif (lower.includes('rma')) fetchType = 'rma';\nelse if (lower.includes('service') || lower.includes('servis')) fetchType = 'service';\n\nreturn [{\n  json: {\n    hasRma: fetchType === 'rma' || fetchType === 'both',\n    hasService: fetchType === 'service' || fetchType === 'both',\n    fetchType: fetchType,\n    originalText: originalText,\n    aiResponse: aiOutput\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3072,
+        3168
+      ],
+      "id": "9a931219-fdbf-4742-a45e-b1a8e43c41e7",
+      "name": "Parse RMA Detection"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convert WhatsApp phone to local format (08xxx)\nconst nomorConvert = $('Convert Nomor').first()?.json?.nomorConvert || '';\nconst userData = $('Cari Pengguna').first()?.json || {};\n\n// Convert ke format lokal Indonesia\nlet localPhone = nomorConvert;\nif (localPhone.startsWith('62')) {\n  // 628xxx -> 08xxx\n  localPhone = '0' + localPhone.slice(2);\n} else if (localPhone.startsWith('8') && !localPhone.startsWith('0')) {\n  // 8xxx -> 08xxx (Convert Nomor sudah strip 62)\n  localPhone = '0' + localPhone;\n}\n// Jika sudah 08xxx, biarkan\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    localPhone,\n    waPhone: nomorConvert,\n    userId: userData.Id_Pengguna || '',\n    userName: userData.Username || 'Customer',\n    orgCode: userData.Organisasi_Kode || '20190815113219K54579'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2848,
+        3168
+      ],
+      "id": "00f41922-adbe-4004-9dd8-3db526ec3b5a",
+      "name": "Convert Phone Local"
+    },
+    {
+      "parameters": {
+        "url": "=https://stagingintranet.bogorcctv.com/master/jmp_crm/page/crm_account/api/crm_account_api.php",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "lookup_by_phone_n8n",
+              "value": "iya"
+            },
+            {
+              "name": "phone",
+              "value": "={{ $json.localPhone }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2624,
+        3168
+      ],
+      "id": "afd78d25-15a4-492f-93c9-bafca4d92ebd",
+      "name": "Query CRM Account",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "qdOPH9mFmJn9qI1u",
+          "name": "smartjmp - staging servis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "crm-check-001",
+              "leftValue": "={{ $json.data }}",
+              "rightValue": "Sukses",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2400,
+        3168
+      ],
+      "id": "be2ea6d0-dcec-4c47-bb00-907bc6b326fb",
+      "name": "Check CRM Account"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "no-crm-msg-001",
+              "name": "message",
+              "value": "Nomor Anda belum terdaftar di sistem CRM kami.\n\nMohon hubungi admin untuk registrasi atau pastikan nomor WhatsApp Anda sudah terdaftar.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2176,
+        3264
+      ],
+      "id": "7935dcd4-4a70-42f5-a1b4-457eeec95660",
+      "name": "No CRM Account"
+    },
+    {
+      "parameters": {
+        "url": "=https://stagingintranet.bogorcctv.com/master/jmp_crm/page/crm_case/api/crm_case.php",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "read_case_by_account_n8n",
+              "value": "iya"
+            },
+            {
+              "name": "Id_Account",
+              "value": "={{ $json.Id_Account }}"
+            },
+            {
+              "name": "filter_status",
+              "value": "Aktif"
+            },
+            {
+              "name": "limit",
+              "value": "500"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1952,
+        2560
+      ],
+      "id": "a286819b-6e41-42f0-9794-615588041919",
+      "name": "Query Case IDs",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "qdOPH9mFmJn9qI1u",
+          "name": "smartjmp - staging servis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -1728,
+        2560
+      ],
+      "id": "84a0a4a3-9c52-46b2-8e8c-ed6208a4f95d",
+      "name": "Split Case Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "case-check-001",
+              "leftValue": "={{ $json.Id_Case }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1504,
+        2560
+      ],
+      "id": "11df154c-fc72-414a-901b-21f660e78807",
+      "name": "Check Case IDs"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "no-case-msg-001",
+              "name": "message",
+              "value": "Tidak ada case servis / RMA terdaftar untuk akun Anda.\n\nJika Anda memiliki barang yang perlu diservis atau diklaim garansi, silakan hubungi customer service kami.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1280,
+        2464
+      ],
+      "id": "2cd86730-9599-42c4-b040-d8f97f419acc",
+      "name": "No Case Found"
+    },
+    {
+      "parameters": {
+        "url": "=https://stagingintranet.bogorcctv.com/master/jmp_crm/page/crm_rma/api/rma.php",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "read_data_n8n",
+              "value": "iya"
+            },
+            {
+              "name": "filter_status",
+              "value": "Aktif"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1280,
+        2272
+      ],
+      "id": "e3cc7c45-eb68-4b6d-94f2-0bde1df1c549",
+      "name": "Fetch RMA Data",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "qdOPH9mFmJn9qI1u",
+          "name": "smartjmp - staging servis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://stagingintranet.bogorcctv.com/master/jmp_crm/page/crm_case/api/crm_case_barang_servis.php",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "read_data_n8n",
+              "value": "iya"
+            },
+            {
+              "name": "filter_status",
+              "value": "Aktif"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1280,
+        2656
+      ],
+      "id": "371bc90c-88a5-47e3-b77e-ada9c91fbda2",
+      "name": "Fetch Service Data",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "qdOPH9mFmJn9qI1u",
+          "name": "smartjmp - staging servis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -1056,
+        2464
+      ],
+      "id": "62149c72-15a0-4617-8728-fd7aa597d3e1",
+      "name": "Merge RMA Service"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format RMA dan Service response dari API\nconst crmData = $('Extract Id_Account').first()?.json || {};\nconst detectData = $('Parse RMA Detection').first()?.json || {};\nconst fetchType = detectData.fetchType || 'both';\nconst accountName = crmData.Account_Name || 'Customer';\n\n// Get all input items (bisa dari RMA, Service, atau keduanya)\nconst allItems = $input.all();\n\n// Separate RMA dan Service data\nlet rmaData = [];\nlet serviceData = [];\n\nfor (const item of allItems) {\n  const json = item.json;\n  const data = json?.data || [];\n  const dataArray = Array.isArray(data) ? data : [];\n  \n  // Detect apakah ini RMA atau Service berdasarkan field\n  for (const row of dataArray) {\n    if (row.Nomor_RMA || row.Id_RMA || row.Status_RMA) {\n      rmaData.push(row);\n    } else if (row.Status_Barang_Servis || row.Service_Number) {\n      serviceData.push(row);\n    } else {\n      // Default ke service jika tidak jelas\n      serviceData.push(row);\n    }\n  }\n}\n\n// Helper format tanggal\nfunction humanDate(d) {\n  if (!d || d === '0000-00-00' || d === '0000-00-00 00:00:00') return '-';\n  const str = String(d);\n  const iso = str.slice(0,10);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) return iso;\n  const [y,m,day] = iso.split('-');\n  const bulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];\n  return `${parseInt(day,10)} ${bulan[parseInt(m,10)-1]} ${y}`;\n}\n\n// Format RMA\nfunction formatRmaResponse(items) {\n  if (!items.length) return 'Tidak ada data RMA.';\n  return items.slice(0, 10).map((it, i) => {\n    const id = it.Nomor_RMA || it.Id_RMA || it.Id_Case || '-';\n    const status = it.Status || it.Status_RMA || '-';\n    const nama = it.Nama_Item || it.Item || it.SKU || '-';\n    const tgl = humanDate(it.Tanggal_Dibuat || it.Waktu_Simpan_Data);\n    const est = humanDate(it.Estimasi_Selesai);\n    let line = `${i+1}. RMA ${id} - ${nama}`;\n    line += `\\n   Status: ${status}`;\n    if (tgl !== '-') line += `\\n   Dibuat: ${tgl}`;\n    if (est !== '-') line += `\\n   Estimasi: ${est}`;\n    return line;\n  }).join('\\n\\n');\n}\n\n// Format Service\nfunction formatServiceResponse(items) {\n  if (!items.length) return 'Tidak ada data servis.';\n  return items.slice(0, 10).map((it, i) => {\n    const caseNumber = it.Case_Number || it.Id_Case || '-';\n    const svcNumber = it.Service_Number || '';\n    const status = it.Status_Barang_Servis || it.Status || '-';\n    const deadline = humanDate(it.Deadline);\n    const updated = humanDate(it.Waktu_Update_Data || it.Waktu_Simpan_Data);\n    const subject = it.Subject || '';\n    \n    let line = `${i+1}. ${svcNumber || 'Case ' + caseNumber}`;\n    line += `\\n   Status: ${status}`;\n    if (subject) line += `\\n   Keterangan: ${subject}`;\n    if (deadline !== '-') line += `\\n   Estimasi: ${deadline}`;\n    if (updated !== '-') line += `\\n   Update: ${updated}`;\n    return line;\n  }).join('\\n\\n');\n}\n\n// Build message\nlet message = `Halo ${accountName},\\n\\n`;\nlet responses = [];\n\nif (fetchType === 'rma' || fetchType === 'both') {\n  responses.push('📦 *RMA / Klaim Garansi:*\\n' + formatRmaResponse(rmaData));\n}\n\nif (fetchType === 'service' || fetchType === 'both') {\n  responses.push('🔧 *Barang Servis:*\\n' + formatServiceResponse(serviceData));\n}\n\nif (responses.length === 0 || (rmaData.length === 0 && serviceData.length === 0)) {\n  message += 'Tidak ada data servis/RMA aktif untuk akun Anda saat ini.\\n\\n';\n  message += 'Jika ada pertanyaan, silakan hubungi customer service kami.';\n} else {\n  message += responses.join('\\n\\n');\n  message += '\\n\\nAda yang bisa dibantu lagi?';\n}\n\nreturn [{\n  json: {\n    message,\n    rmaCount: rmaData.length,\n    serviceCount: serviceData.length,\n    fetchType\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        2464
+      ],
+      "id": "30160767-9d89-419d-a2bf-5877c3c23e76",
+      "name": "Format Service Response"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "service-msg-001",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -608,
+        2464
+      ],
+      "id": "881eb4d0-79d2-46c1-96b3-49d3054daba3",
+      "name": "Set Service Message"
+    },
+    {
+      "parameters": {
+        "jsCode": "// EXTRACT CRM DATA - v4\nconst item = $input.first();\nlet json = item.json;\n\n// Helper: parse jika string\nconst tryParse = (val) => {\n  if (typeof val === 'string') {\n    try { return JSON.parse(val); } catch(e) { return val; }\n  }\n  return val;\n};\n\n// Parse nested data\nlet data = tryParse(json.data);\nlet innerData = data ? tryParse(data.data) : null;\n\n// Get account data dari path yang valid\nlet accountData = innerData || data || json;\n\nreturn [{\n  json: {\n    Id_Account: accountData?.Id_Account || null,\n    Account_Name: accountData?.Account_Name || null,\n    Phone: accountData?.Phone || null,\n    Mobile: accountData?.Mobile || null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2176,
+        2560
+      ],
+      "id": "8dc30089-68bb-4f9b-80da-04fe9b5dd3ff",
+      "name": "Extract Id_Account",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c6ac4268-1372-4381-bd1f-4734f777ea71",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "=Sukses",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2848,
+        3568
+      ],
+      "id": "6f70c2e5-33be-4312-92a4-02bac67a334b",
+      "name": "Is Register Success?"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "939521ab-ed90-4f66-9719-0e084b2e1a1e",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -7952,
+        3216
+      ],
+      "id": "bae543d4-762b-4ff4-8e1d-6610ddb51149",
+      "name": "WA Webhook",
+      "webhookId": "939521ab-ed90-4f66-9719-0e084b2e1a1e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7726be96-e5b4-469e-8788-7755d9e16872",
+              "name": "message",
+              "value": "Hai, Anda belum terdaftar di database kami.\n\nSilahkan Mengisi Format Dibawah Ini\n\nNama :\nEmail :\nNomor Telepon :",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -4048,
+        3696
+      ],
+      "id": "d31143bd-f33a-4772-af95-d5caa18c052c",
+      "name": "Set Not Registered Msg"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd74b392-4605-40db-a171-3cd79d551834",
+              "name": "message",
+              "value": "=Pendaftaran berhasil! Selamat datang, {{ $json.Username }}.\n\nBerikut Informasi Akun Pendaftaran anda:\n\nUsername : {{ $json.Username }}\nEmail : {{ $json.Email }}\nNomor Telepon : {{ $json.Nomor_Telpon }}\nPassword : {{ $json.Password_Default }} (silahkan ganti saat login!)\n\nAda yang bisa saya bantu?",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2624,
+        3888
+      ],
+      "id": "a00560f1-1546-4fdb-b2b3-9b24f51de915",
+      "name": "Set Register Success Msg"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "glm-4.6:cloud",
+          "mode": "list",
+          "cachedResultName": "glm-4.6:cloud"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -3472,
+        3792
+      ],
+      "id": "950fe36e-34f2-40b9-be67-58958307823c",
+      "name": "LLM Registration",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd74b392-4605-40db-a171-3cd79d551834",
+              "name": "message",
+              "value": "=Anda gagal mendaftar karena {{ $json.Keterangan_Error[0] }} silahkan daftar ulang.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2624,
+        3696
+      ],
+      "id": "6d5c55f0-5d55-4aec-8b57-6bab8e3f57ee",
+      "name": "Set Register Failed Msg"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.alvamitra.com/api/core/v2/register_n8n.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Username",
+              "value": "={{ $json.output[0].Username }}"
+            },
+            {
+              "name": "Email",
+              "value": "={{ $json.output[0].Email }}"
+            },
+            {
+              "name": "Nomor_Telpon",
+              "value": "={{ $json.output[0].phone }}"
+            },
+            {
+              "name": "lid",
+              "value": "={{ $('Parse WA Identity').item.json.lid }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -3072,
+        3568
+      ],
+      "id": "9e8a695f-e824-424f-b3ff-9dfbb4463b37",
+      "name": "API Register User",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[\n  {\n    \"Username\": \"name\",\n    \"Email\": \"example@gmail.com\",\n    \"phone\": \"08123123012123\"\n  }\n]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -3344,
+        3792
+      ],
+      "id": "fbe9a723-c311-43f2-afd2-310f894f697e",
+      "name": "Parser Registration Output"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tugas: Ekstrak pasangan Nama (Username) dan Email dari pesan di bawah ini, lalu keluarkan hanya JSON array polos.\n\nMessage:\n{{ $json.query.message }}\n\nOutput Wajib:\n- Hanya JSON array polos, valid, tanpa teks tambahan, tanpa penjelasan, tanpa format kode, tanpa backtick.\n- Struktur elemen: {\"Username\": \"Nama Lengkap\", \"Email\": \"email@domain.tld\"}\n- Jika tidak ada email valid, kembalikan [].\n- Jika ada beberapa pasangan, keluarkan semuanya dalam satu array.\n- Maksimal 5 pasangan.\n- JANGAN menambahkan field lain, JANGAN mengubah format, JANGAN menambahkan catatan.\n\nAturan Ekstraksi:\n1. Nama:\n   - Ambil nama lengkap yang muncul jelas (contoh: \"Muhamad Alif\", \"Siti Aisyah\").\n   - Hilangkan gelar/label seperti \"Nama:\", \"Name:\", \"Full name:\", \"Mr.\", \"Mrs.\", \"Bpk\", \"Ibu\", \"Pak\", \"Bu\".\n   - Jika hanya ada satu kata (misalnya \"Muhamad\"), tetap gunakan.\n   - Gunakan kapitalisasi wajar (capitalize tiap kata), tanpa huruf berlebihan.\n2. Email:\n   - Harus mengandung satu '@' dan domain yang valid (contoh: gmail.com, yahoo.com, company.co.id).\n   - Normalisasi: hilangkan spasi dan karakter pemisah yang tidak perlu.\n   - Jika email ditulis dengan pengganti seperti \"(at)\" atau \" [at] \", ubah menjadi '@'; jika domain dipisah dengan \" dot \" atau \"(dot)\", ubah menjadi '.'.\n   - Tolak email tidak valid (contoh: tanpa '@', atau domain tanpa TLD).\n3. Pemetaan pasangan:\n   - Jika nama dan email muncul berdekatan dalam satu baris/kalimat, pasangkan langsung.\n   - Jika daftar nama dan daftar email terpisah tapi urutannya jelas, pasangkan sesuai urutan.\n   - Jika ada satu nama dan banyak email, pasangkan nama tersebut dengan email pertama yang valid saja.\n   - Jika ada banyak nama tetapi satu email, pasangkan nama pertama dengan email tersebut.\n\nPrioritas Bahasa & Pola Umum:\n- Kenali pola Indonesia/Inggris:\n  - \"Nama\", \"Nama lengkap\", \"Name\", \"Full name\"\n  - \"Email\", \"Surel\", \"Alamat email\", \"Email address\"\n  - Tanda hubung umum: \":\", \"-\", \"=>\"\n- Tangani variasi pemisah: koma, titik koma, garis miring, baris baru.\n\nKasus Ambigu:\n- Jika tidak jelas siapa nama untuk email, gunakan nama terdekat sebelum email.\n- Jika tidak ditemukan nama sama sekali tetapi ada email valid, isi Username dengan string kosong \"\".\n- Jika ada noise seperti nomor telepon/alamat, abaikan.\n\nFormat Akhir:\n- Keluarkan hanya JSON array polos, valid, tanpa teks tambahan, tanpa backtick, tanpa penjelasan.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -3488,
+        3568
+      ],
+      "id": "18f458b1-7a3e-4cbe-a3cc-b21d8dd47404",
+      "name": "AI Extract Registration"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -3760,
+        3696
+      ],
+      "id": "4cb04b8d-cc67-422d-9eec-f909bb18711b",
+      "name": "Wait Registration Input",
+      "webhookId": "3eb4a609-710e-4251-9b1d-d09085fba6c9"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "59f4b702-8879-422e-9055-16e40f4a5bfe",
+              "leftValue": "={{ $('Finalize User Data').first().json.userFound }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -4336,
+        2928
+      ],
+      "id": "3a50fb85-6c10-47e4-a984-d4a30c777083",
+      "name": "Is User Registered?",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryManager",
+      "typeVersion": 1.1,
+      "position": [
+        -4688,
+        2928
+      ],
+      "id": "fed155b5-ac00-41ed-a19a-e4b221f8f058",
+      "name": "Chat Memory Manager"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===========================================\n// Prepare User Data - Final merge\n// ===========================================\n// This node consolidates user data from different paths\n\nconst data = $input.first().json;\n\n// Prepare greeting based on time\nconst now = new Date();\nconst hour = (now.getUTCHours() + 7) % 24; // WIB\n\nlet greeting;\nif (hour >= 4 && hour < 11) {\n  greeting = \"Selamat pagi\";\n} else if (hour >= 11 && hour < 15) {\n  greeting = \"Selamat siang\";\n} else if (hour >= 15 && hour < 18) {\n  greeting = \"Selamat sore\";\n} else {\n  greeting = \"Selamat malam\";\n}\n\nlet greetingMessage = '';\nif (data.userFound && data.Username) {\n  greetingMessage = `Halo ${data.Username}, ${greeting}!`;\n  if (data.lidJustLinked) {\n    greetingMessage = `Terima kasih! Akun Anda berhasil dihubungkan.\\n\\n${greetingMessage}\\nAda yang bisa saya bantu?`;\n  }\n} else {\n  greetingMessage = `${greeting}! Ada yang bisa saya bantu?`;\n}\n\nreturn [{\n  json: {\n    ...data,\n    greeting: greeting,\n    greetingMessage: greetingMessage\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4912,
+        2928
+      ],
+      "id": "70aa2c9e-9451-44a7-8e00-b27f6702f35e",
+      "name": "Finalize User Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===========================================\n// Prepare User Data - JID Path\n// ===========================================\nconst convertData = $('Parse WA Identity').first().json;\nconst userData = $input.first().json;\n\nlet result = {\n  ...convertData,\n  userFound: false,\n  visitorId: convertData.phoneNumber || convertData.nomorConvert\n};\n\nif (userData && userData.Id_Pengguna) {\n  result = {\n    ...result,\n    ...userData,\n    userFound: true,\n    visitorId: userData.Id_Pengguna\n  };\n}\n\nreturn [{ json: result }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5136,
+        4048
+      ],
+      "id": "4cbb7446-f943-4e74-badd-5f15f9b3b5a6",
+      "name": "Prepare JID User Data"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  Id_Pengguna,\n  Organisasi_Kode,\n  Username,\n  Nama_Depan,\n  Nama_Belakang,\n  Nomor_Telpon,\n  lid,\n  Status\nFROM tb_data_pengguna\nWHERE Nomor_Telpon LIKE CONCAT('%', '{{ $json.nomorConvert }}', '%')\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -5360,
+        4048
+      ],
+      "id": "77f9f317-8149-4b65-b11f-53fdced5ba61",
+      "name": "DB Get User by Phone",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mySql": {
+          "id": "Bjye74SOEYROM5en",
+          "name": "STAGING - ALVAMITRA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "invalid-phone-msg",
+              "name": "message",
+              "value": "Maaf, format nomor telepon tidak valid.\n\nMohon masukkan nomor telepon yang benar.\nContoh: 08123456789",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -5808,
+        3840
+      ],
+      "id": "753fe60a-e5d3-4f74-b1c4-2534a26a6d1e",
+      "name": "Set Invalid Phone Msg"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===========================================\n// Prepare User Data after LID Update\n// ===========================================\nconst aiOutput = $('AI Extract Phone').first().json.output || {};\nconst askPhoneData = $('Set Ask Phone Message').first().json;\nconst userData = $('DB Find User by Phone').first().json;\n\nreturn [{\n  json: {\n    rawId: askPhoneData.rawId,\n    lid: askPhoneData.lid,\n    idType: 'lid',\n    isLID: true,\n    isJID: false,\n    nomorWhatsapp: askPhoneData.rawId,\n    phoneNumber: userData.Nomor_Telpon ? userData.Nomor_Telpon.replace(/^0/, '') : aiOutput.extractedPhone,\n    nomorConvert: userData.Nomor_Telpon ? userData.Nomor_Telpon.replace(/^0/, '') : aiOutput.extractedPhone,\n    Id_Pengguna: userData.Id_Pengguna,\n    Organisasi_Kode: userData.Organisasi_Kode,\n    Username: userData.Username,\n    Nama_Depan: userData.Nama_Depan,\n    Nama_Belakang: userData.Nama_Belakang,\n    Nomor_Telpon: userData.Nomor_Telpon,\n    Status: userData.Status,\n    userFound: true,\n    visitorId: userData.Id_Pengguna,\n    lidJustLinked: true\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5136,
+        3472
+      ],
+      "id": "7f970132-c4e6-429a-8527-c8c410f08d70",
+      "name": "Prepare Linked User"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://stagingintranet.alvamitra.com/api/core/v2/update_lid_n8n.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Id_Pengguna",
+              "value": "={{ $json.Id_Pengguna }}"
+            },
+            {
+              "name": "lid",
+              "value": "={{ $('AI Extract Phone').first().json.output.lid || $('Set Ask Phone Message').first().json.lid }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -5360,
+        3472
+      ],
+      "id": "c0f54cb4-cd39-4729-8d51-83ab9efc687e",
+      "name": "API Update User LID"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "phone-user-found",
+              "leftValue": "={{ $json.Id_Pengguna }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -5584,
+        3616
+      ],
+      "id": "a08c2726-a4ce-4a0f-96e5-c1a8e8f03299",
+      "name": "Phone User Found?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  Id_Pengguna,\n  Organisasi_Kode,\n  Username,\n  Nama_Depan,\n  Nama_Belakang,\n  Nomor_Telpon,\n  lid,\n  Status\nFROM tb_data_pengguna\nWHERE Nomor_Telpon LIKE CONCAT('%', '{{ $json.output.extractedPhone }}', '%')\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -5808,
+        3616
+      ],
+      "id": "643d6ef8-6908-4151-aafe-7d7358e1622f",
+      "name": "DB Find User by Phone",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mySql": {
+          "id": "Bjye74SOEYROM5en",
+          "name": "STAGING - ALVAMITRA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid-phone-check",
+              "leftValue": "={{ $json.output.isValidPhone }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -6032,
+        3744
+      ],
+      "id": "dd84308c-6d47-4cf5-bcf8-90164360e135",
+      "name": "Valid Phone?"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"extractedPhone\":\"8123456789\",\"isValidPhone\":true,\"originalResponse\":\"08123456789\"}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -6256,
+        3968
+      ],
+      "id": "ee55e90a-d58e-445d-8114-ca5ea6c1ab9e",
+      "name": "Parser Phone Output"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -6384,
+        3968
+      ],
+      "id": "d2a6aebb-d254-4fa3-9717-377d6d843b47",
+      "name": "LLM Phone Extractor",
+      "credentials": {
+        "openAiApi": {
+          "id": "Y5ziimRfszmpnmbl",
+          "name": "gpt alvamitra"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ekstrak nomor telepon Indonesia dari pesan berikut. HANYA output JSON, tanpa penjelasan.\n\nPesan: {{ $json.query.message }}\n\nAturan:\n- Format: 08xxx, +628xxx, 628xxx → normalisasi jadi 8xxx (tanpa 0/62/+62)\n- Valid jika 9-13 digit setelah normalisasi\n- Tidak ada nomor = extractedPhone kosong, isValidPhone false\n\nContoh output:\n{\"extractedPhone\":\"8123456789\",\"isValidPhone\":true,\"originalResponse\":\"08123456789\"}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -6384,
+        3744
+      ],
+      "id": "845cc9b3-1793-4106-8e3e-505d8d5ea3b6",
+      "name": "AI Extract Phone"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -6608,
+        3744
+      ],
+      "id": "7608d290-6fb6-4d0e-9f04-9f53ac5b6c32",
+      "name": "Wait Phone Response",
+      "webhookId": "wait-phone-lid-001"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ask-phone-msg",
+              "name": "message",
+              "value": "Hai! Sepertinya ini pertama kali Anda menghubungi kami melalui WhatsApp baru.\n\nUntuk melanjutkan, mohon berikan nomor telepon yang terdaftar di sistem kami.\n\nContoh: 08123456789",
+              "type": "string"
+            },
+            {
+              "id": "ask-phone-action",
+              "name": "action",
+              "value": "request_phone_for_lid",
+              "type": "string"
+            },
+            {
+              "id": "ask-phone-lid",
+              "name": "lid",
+              "value": "={{ $('Parse WA Identity').first().json.lid }}",
+              "type": "string"
+            },
+            {
+              "id": "ask-phone-rawid",
+              "name": "rawId",
+              "value": "={{ $('Parse WA Identity').first().json.rawId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -6832,
+        3744
+      ],
+      "id": "cbc455d2-7a54-4335-9c08-db45ad992a17",
+      "name": "Set Ask Phone Message"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===========================================\n// Prepare User Data - LID Path (User Found)\n// ===========================================\nconst convertData = $('Parse WA Identity').first().json;\nconst userData = $input.first().json;\n\nreturn [{\n  json: {\n    ...convertData,\n    ...userData,\n    userFound: true,\n    visitorId: userData.Id_Pengguna || convertData.lid,\n    nomorConvert: userData.Nomor_Telpon ? userData.Nomor_Telpon.replace(/^0/, '') : null\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5136,
+        2832
+      ],
+      "id": "c44e6861-3a17-4491-81c8-573ea81dc2b6",
+      "name": "Prepare LID User Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "user-found-check",
+              "leftValue": "={{ $json.Id_Pengguna }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -7056,
+        3088
+      ],
+      "id": "a8d6cc14-058c-4dcd-9298-e32d6dbff535",
+      "name": "LID User Found?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  Id_Pengguna,\n  Organisasi_Kode,\n  Username,\n  Nama_Depan,\n  Nama_Belakang,\n  Nomor_Telpon,\n  lid,\n  Status\nFROM tb_data_pengguna\nWHERE lid = '{{ $json.lid }}'\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -7280,
+        3088
+      ],
+      "id": "517b2d19-8da7-4550-973a-1d3505515476",
+      "name": "DB Get User by LID",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mySql": {
+          "id": "Bjye74SOEYROM5en",
+          "name": "STAGING - ALVAMITRA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "lid-check-001",
+              "leftValue": "={{ $json.isLID }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -7504,
+        3216
+      ],
+      "id": "a13b2095-6205-42f3-b4c0-d5ee63998c9e",
+      "name": "Check LID or JID"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawId = $input.first().json.query.from;\n\n// Detect ID type (simplified & future-proof)\nconst isLID = rawId.includes('@lid');\nconst isJID = rawId.includes('@s.whatsapp.net');\n\nlet result = {\n  rawId,\n  idType: isLID ? 'lid' : isJID ? 'jid' : 'unknown',\n  phoneNumber: null,\n  nomorConvert: null,\n  nomorWhatsapp: rawId,\n  lid: null,\n  jid: null,\n  isLID,\n  isJID\n};\n\nif (isJID) {\n  result.jid = rawId;\n\n  let phone = rawId.replace('@s.whatsapp.net', '');\n\n  // remove country code 62 → local format\n  if (phone.startsWith('62')) {\n    phone = phone.slice(2);\n  }\n\n  result.phoneNumber = phone;\n  result.nomorConvert = phone;\n\n} else if (isLID) {\n  result.lid = rawId.split('@')[0];\n}\n\nreturn [{ json: result }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7728,
+        3216
+      ],
+      "id": "34420981-0917-481f-9330-8204ae1a1ff5",
+      "name": "Parse WA Identity"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Finalize User Data').first().json.visitorId }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -3408,
+        1488
+      ],
+      "id": "4bf0b8a9-1490-4f86-ac43-4c87384dd017",
+      "name": "Session Memory"
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tech Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Detect RMA Service Type",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Greeting Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Info Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sales Agent": {
+      "main": [
+        [
+          {
+            "node": "Extract Multiple SKUs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Greeting Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Agent": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Tag": {
+      "main": [
+        [
+          {
+            "node": "Process Multiple Tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Multiple Tags": {
+      "main": [
+        [
+          {
+            "node": "Query Tags Produk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Tags Produk": {
+      "main": [
+        [
+          {
+            "node": "Format Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Tech Support Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Tech Support Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tech Support Agent": {
+      "main": [
+        [
+          {
+            "node": "Split Tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Found Products": {
+      "main": [
+        [
+          {
+            "node": "Api Cart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Fetch Stock Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Products Results": {
+      "main": [
+        [
+          {
+            "node": "Split Found Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Multiple SKUs": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Api Cart": {
+      "main": [
+        [
+          {
+            "node": "api link cart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set status api": {
+      "main": [
+        [
+          {
+            "node": "Produk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Produk": {
+      "main": [
+        [
+          {
+            "node": "Set Sales Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "api link cart": {
+      "main": [
+        [
+          {
+            "node": "Prepare Alternatives Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Stock Summary": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Products Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Cart Contents": {
+      "main": [
+        [
+          {
+            "node": "set status api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Alternatives Request": {
+      "main": [
+        [
+          {
+            "node": "Fetch Alternatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Alternatives": {
+      "main": [
+        [
+          {
+            "node": "Fetch Cart Contents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Info Agent": {
+      "main": [
+        [
+          {
+            "node": "Info Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model Info": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Info Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Info Response": {
+      "main": [
+        [
+          {
+            "node": "Set Info Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Detect RMA": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Detect RMA Service Type",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect RMA Service Type": {
+      "main": [
+        [
+          {
+            "node": "Parse RMA Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse RMA Detection": {
+      "main": [
+        [
+          {
+            "node": "Convert Phone Local",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Phone Local": {
+      "main": [
+        [
+          {
+            "node": "Query CRM Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query CRM Account": {
+      "main": [
+        [
+          {
+            "node": "Check CRM Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check CRM Account": {
+      "main": [
+        [
+          {
+            "node": "Extract Id_Account",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No CRM Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Case IDs": {
+      "main": [
+        [
+          {
+            "node": "Split Case Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Case Data": {
+      "main": [
+        [
+          {
+            "node": "Check Case IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Case IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch RMA Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Service Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Case Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RMA Data": {
+      "main": [
+        [
+          {
+            "node": "Merge RMA Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Service Data": {
+      "main": [
+        [
+          {
+            "node": "Merge RMA Service",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge RMA Service": {
+      "main": [
+        [
+          {
+            "node": "Format Service Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Service Response": {
+      "main": [
+        [
+          {
+            "node": "Set Service Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Id_Account": {
+      "main": [
+        [
+          {
+            "node": "Query Case IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Register Success?": {
+      "main": [
+        [
+          {
+            "node": "Set Register Success Msg",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Register Failed Msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WA Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse WA Identity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Not Registered Msg": {
+      "main": [
+        [
+          {
+            "node": "Wait Registration Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Registration": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Extract Registration",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Register Failed Msg": {
+      "main": [
+        [
+          {
+            "node": "Wait Registration Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Register User": {
+      "main": [
+        [
+          {
+            "node": "Is Register Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser Registration Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Extract Registration",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Extract Registration": {
+      "main": [
+        [
+          {
+            "node": "API Register User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Registration Input": {
+      "main": [
+        [
+          {
+            "node": "AI Extract Registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is User Registered?": {
+      "main": [
+        [
+          {
+            "node": "Classify Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Not Registered Msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory Manager": {
+      "main": [
+        [
+          {
+            "node": "Is User Registered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize User Data": {
+      "main": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare JID User Data": {
+      "main": [
+        [
+          {
+            "node": "Finalize User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB Get User by Phone": {
+      "main": [
+        [
+          {
+            "node": "Prepare JID User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Linked User": {
+      "main": [
+        [
+          {
+            "node": "Finalize User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Update User LID": {
+      "main": [
+        [
+          {
+            "node": "Prepare Linked User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phone User Found?": {
+      "main": [
+        [
+          {
+            "node": "API Update User LID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Not Registered Msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB Find User by Phone": {
+      "main": [
+        [
+          {
+            "node": "Phone User Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Phone?": {
+      "main": [
+        [
+          {
+            "node": "DB Find User by Phone",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Invalid Phone Msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser Phone Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Extract Phone",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Phone Extractor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Extract Phone",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Extract Phone": {
+      "main": [
+        [
+          {
+            "node": "Valid Phone?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Phone Response": {
+      "main": [
+        [
+          {
+            "node": "AI Extract Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Ask Phone Message": {
+      "main": [
+        [
+          {
+            "node": "Wait Phone Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare LID User Data": {
+      "main": [
+        [
+          {
+            "node": "Finalize User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LID User Found?": {
+      "main": [
+        [
+          {
+            "node": "Prepare LID User Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Ask Phone Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB Get User by LID": {
+      "main": [
+        [
+          {
+            "node": "LID User Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check LID or JID": {
+      "main": [
+        [
+          {
+            "node": "DB Get User by LID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DB Get User by Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse WA Identity": {
+      "main": [
+        [
+          {
+            "node": "Check LID or JID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Detect RMA Service Type",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Info Agent",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Greeting Agent",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Tech Support Agent",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Sales Agent",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "AI Extract Registration",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "49735daf5190189b3586b68d3e27fc3fcf7a9bae990b34ce233f0d78cd5f61db"
+  }
+}

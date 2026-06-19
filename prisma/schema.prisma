@@ -26,7 +26,12 @@ model User {
   // Operator: true = boleh semua bot; false = hanya allowedBots.
   allBotsAccess Boolean  @default(false)
   allowedBots   String[] @default([]) // daftar Bot.id
-  allowedPages  String[] @default([]) // slug halaman yang boleh diakses
+  // Operator: true = boleh semua halaman; false = hanya allowedPages.
+  allPagesAccess Boolean @default(true)
+  allowedPages  String[] @default([]) // slug halaman yang boleh diakses (saat allPagesAccess=false)
+  // CRM SmartJMP: API key per-user (terenkripsi AES-256-GCM, lihat lib/crypto.ts).
+  crmApiKey          String?   // ciphertext, null = belum diatur
+  crmApiKeyUpdatedAt DateTime?
   lastLoginAt   DateTime?
   createdAt     DateTime @default(now())
 }

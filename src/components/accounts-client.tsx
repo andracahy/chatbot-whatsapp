@@ -8,10 +8,13 @@ import { Select } from "@/components/ui/select";
 
 const createUserSchema = z.object({
   username: z.string().min(1, "Username wajib diisi"),
+  displayName: z.string().optional(),
   password: z.string().min(6, "Minimal 6 karakter"),
   role: z.enum(["ADMIN", "OPERATOR"]),
   allBots: z.boolean(),
   allowedBots: z.array(z.string()),
+  allPages: z.boolean(),
+  allowedPages: z.array(z.string()),
 });
 type CreateUserFields = z.infer<typeof createUserSchema>;
 
@@ -23,6 +26,7 @@ interface UserRow {
   isActive: boolean;
   allBotsAccess: boolean;
   allowedBots: string[];
+  allPagesAccess: boolean;
   allowedPages: string[];
   lastLoginAt: string | null;
 }
@@ -31,12 +35,219 @@ const PAGE_OPTS = [
   { slug: "dashboard", label: "Dashboard" },
   { slug: "bots", label: "Bot" },
   { slug: "chat", label: "Percakapan" },
+  { slug: "export-call", label: "Export Call" },
   { slug: "performance", label: "Performa" },
 ] as const;
 
 interface BotOpt {
   id: string;
   name: string;
+}
+
+const ROLE_OPTS = [
+  { value: "OPERATOR", label: "Operator" },
+  { value: "ADMIN", label: "Admin" },
+];
+
+// ── Komponen UI bersama ────────────────────────────────────────────────────
+
+function CheckIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+/** Pill yang menyala hijau saat aktif — pengganti checkbox native. */
+function ChipToggle({
+  checked,
+  onClick,
+  children,
+}: {
+  checked: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={checked}
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+        checked
+          ? "border-brand-line bg-brand-soft text-brand"
+          : "border-line bg-surface-2 text-muted hover:border-line-strong hover:text-ink"
+      }`}
+    >
+      <span
+        className={`flex h-4 w-4 items-center justify-center rounded-[5px] border transition ${
+          checked
+            ? "border-brand bg-brand text-brand-ink"
+            : "border-line-strong text-transparent"
+        }`}
+      >
+        <CheckIcon />
+      </span>
+      {children}
+    </button>
+  );
+}
+
+function Switch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!checked)}
+      aria-pressed={checked}
+      className="flex items-center gap-2.5"
+    >
+      <span
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+          checked ? "bg-brand shadow-[0_0_12px_-3px_var(--color-brand)]" : "bg-surface-3"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
+            checked ? "left-[18px]" : "left-0.5"
+          }`}
+        />
+      </span>
+      <span className="text-sm text-muted">{label}</span>
+    </button>
+  );
+}
+
+/** Kerangka modal seragam: aksen atas, header ber-ikon, body scroll, footer. */
+function ModalShell({
+  icon,
+  title,
+  subtitle,
+  onClose,
+  locked,
+  children,
+  footer,
+}: {
+  icon: React.ReactNode;
+  title: React.ReactNode;
+  subtitle?: string;
+  onClose: () => void;
+  locked?: boolean;
+  children: React.ReactNode;
+  footer: React.ReactNode;
+}) {
+  return (
+    <div
+      className="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={() => !locked && onClose()}
+    >
+      <div
+        className="modal-pop card flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden p-0 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="h-1 w-full shrink-0 bg-gradient-to-r from-brand/0 via-brand to-brand/0" />
+        <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-brand-line">
+            {icon}
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-semibold leading-tight text-ink">{title}</h2>
+            {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-surface-2 hover:text-ink"
+            aria-label="Tutup"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto border-t border-line px-5 py-5">
+          {children}
+        </div>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-line bg-bg-soft/50 px-5 py-4">
+          {footer}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Blok hak-akses (bot + halaman) yang dipakai create & edit. */
+function AccessFields({
+  allBots,
+  onAllBots,
+  bots,
+  allowedBots,
+  onToggleBot,
+  allPages,
+  onAllPages,
+  allowedPages,
+  onTogglePage,
+}: {
+  allBots: boolean;
+  onAllBots: (v: boolean) => void;
+  bots: BotOpt[];
+  allowedBots: string[];
+  onToggleBot: (id: string) => void;
+  allPages: boolean;
+  onAllPages: (v: boolean) => void;
+  allowedPages: string[];
+  onTogglePage: (slug: string) => void;
+}) {
+  return (
+    <div className="subpanel space-y-3.5 p-4">
+      <p className="section-title">Hak Akses</p>
+
+      <Switch checked={allBots} onChange={onAllBots} label="Akses semua bot" />
+      {!allBots && (
+        <div className="flex flex-wrap gap-2">
+          {bots.length === 0 && (
+            <span className="text-xs text-faint">Belum ada bot.</span>
+          )}
+          {bots.map((b) => (
+            <ChipToggle
+              key={b.id}
+              checked={allowedBots.includes(b.id)}
+              onClick={() => onToggleBot(b.id)}
+            >
+              {b.name}
+            </ChipToggle>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-3 border-t border-line pt-3.5">
+        <Switch
+          checked={allPages}
+          onChange={onAllPages}
+          label="Akses semua halaman"
+        />
+        {!allPages && (
+          <div className="flex flex-wrap gap-2">
+            {PAGE_OPTS.map((p) => (
+              <ChipToggle
+                key={p.slug}
+                checked={allowedPages.includes(p.slug)}
+                onClick={() => onTogglePage(p.slug)}
+              >
+                {p.label}
+              </ChipToggle>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function AccountsClient({
@@ -61,11 +272,13 @@ export default function AccountsClient({
     formState: { errors: createErrors, isSubmitting: creating },
   } = useForm<CreateUserFields>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { username: "", password: "", role: "OPERATOR", allBots: true, allowedBots: [] },
+    defaultValues: { username: "", displayName: "", password: "", role: "OPERATOR", allBots: true, allowedBots: [], allPages: true, allowedPages: [] },
   });
   const role = watch("role");
   const allBots = watch("allBots");
   const allowedBots = watch("allowedBots");
+  const allPages = watch("allPages");
+  const allowedPages = watch("allowedPages");
 
   useEffect(() => {
     fetch("/api/users")
@@ -81,10 +294,13 @@ export default function AccountsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: data.username.trim(),
+          displayName: data.displayName?.trim() || undefined,
           password: data.password,
           role: data.role,
           allBotsAccess: data.role === "ADMIN" ? true : data.allBots,
           allowedBots: data.role === "OPERATOR" && !data.allBots ? data.allowedBots : [],
+          allPagesAccess: data.role === "ADMIN" ? true : data.allPages,
+          allowedPages: data.role === "OPERATOR" && !data.allPages ? data.allowedPages : [],
         }),
       });
       const d = await res.json();
@@ -116,6 +332,24 @@ export default function AccountsClient({
     const res = await fetch(`/api/users/${u.id}`, { method: "DELETE" });
     if (res.ok) setUsers((prev) => prev.filter((x) => x.id !== u.id));
     else alert((await res.json()).error ?? "Gagal");
+  }
+
+  function toggleCreateBot(id: string) {
+    setValue(
+      "allowedBots",
+      allowedBots.includes(id)
+        ? allowedBots.filter((x) => x !== id)
+        : [...allowedBots, id],
+    );
+  }
+
+  function toggleCreatePage(slug: string) {
+    setValue(
+      "allowedPages",
+      allowedPages.includes(slug)
+        ? allowedPages.filter((x) => x !== slug)
+        : [...allowedPages, slug],
+    );
   }
 
   return (
@@ -220,139 +454,75 @@ export default function AccountsClient({
       </div>
 
       {showCreate && (
-        <div
-          className="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onClick={() => !creating && setShowCreate(false)}
-        >
-          <form
-            onSubmit={handleSubmit(onCreate)}
-            onClick={(e) => e.stopPropagation()}
-            className="modal-pop card max-h-[90vh] w-full max-w-md overflow-y-auto p-0 shadow-2xl"
+        <form onSubmit={handleSubmit(onCreate)} className="contents">
+          <ModalShell
+            locked={creating}
+            onClose={() => setShowCreate(false)}
+            icon={
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M19 8v6M22 11h-6" />
+              </svg>
+            }
+            title="Tambah User Baru"
+            subtitle="Buat akun admin atau operator"
+            footer={
+              <>
+                <button type="button" onClick={() => setShowCreate(false)} className="btn-ghost">
+                  Batal
+                </button>
+                <button type="submit" disabled={creating} className="btn-primary">
+                  {creating ? "Membuat…" : "Buat User"}
+                </button>
+              </>
+            }
           >
-            {/* Aksen atas */}
-            <div className="h-1 w-full bg-gradient-to-r from-brand/0 via-brand to-brand/0" />
-
-            <div className="flex items-center gap-3 px-5 py-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-brand-line">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M19 8v6M22 11h-6" />
-                </svg>
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-semibold leading-tight text-ink">
-                  Tambah User Baru
-                </h2>
-                <p className="text-xs text-muted">
-                  Buat akun admin atau operator
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-surface-2 hover:text-ink"
-                aria-label="Tutup"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-4 border-t border-line px-5 py-5">
-              <div className="space-y-1.5">
-                <label className="label">Username</label>
-                <input
-                  autoFocus
-                  {...register("username")}
-                  placeholder="mis. operator1"
-                  className="input"
-                />
-                {createErrors.username && (
-                  <p className="text-xs text-danger">{createErrors.username.message}</p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <label className="label">Password</label>
-                <input
-                  type="password"
-                  {...register("password")}
-                  placeholder="Minimal 6 karakter"
-                  className="input"
-                />
-                {createErrors.password && (
-                  <p className="text-xs text-danger">{createErrors.password.message}</p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <label className="label">Role</label>
-                <Select
-                  value={role}
-                  onChange={(v) => setValue("role", v as "ADMIN" | "OPERATOR")}
-                  options={[
-                    { value: "OPERATOR", label: "Operator" },
-                    { value: "ADMIN", label: "Admin" },
-                  ]}
-                />
-              </div>
-
-              {role === "OPERATOR" && (
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm text-muted">
-                    <input
-                      type="checkbox"
-                      checked={allBots}
-                      onChange={(e) => setValue("allBots", e.target.checked)}
-                      className="accent-brand"
-                    />
-                    Akses semua bot
-                  </label>
-                  {!allBots && (
-                    <div className="flex flex-wrap gap-2">
-                      {bots.map((b) => (
-                        <label
-                          key={b.id}
-                          className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs text-muted"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={allowedBots.includes(b.id)}
-                            onChange={(e) =>
-                              setValue(
-                                "allowedBots",
-                                e.target.checked
-                                  ? [...allowedBots, b.id]
-                                  : allowedBots.filter((x) => x !== b.id),
-                              )
-                            }
-                            className="accent-brand"
-                          />
-                          {b.name}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
+            <div className="space-y-1.5">
+              <label className="label">Username</label>
+              <input autoFocus {...register("username")} placeholder="mis. operator1" className="input" />
+              {createErrors.username && (
+                <p className="text-xs text-danger">{createErrors.username.message}</p>
               )}
             </div>
-
-            <div className="flex justify-end gap-2 border-t border-line bg-bg-soft/50 px-5 py-4">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="btn-ghost"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={creating}
-                className="btn-primary"
-              >
-                {creating ? "Membuat…" : "Buat User"}
-              </button>
+            <div className="space-y-1.5">
+              <label className="label">Nama tampilan (opsional)</label>
+              <input {...register("displayName")} placeholder="mis. Budi Santoso" className="input" />
+              <p className="text-[11px] text-faint">
+                Tampil di sidebar &amp; daftar. Kosongkan untuk pakai username.
+              </p>
             </div>
-          </form>
-        </div>
+            <div className="space-y-1.5">
+              <label className="label">Password</label>
+              <input type="password" {...register("password")} placeholder="Minimal 6 karakter" className="input" />
+              {createErrors.password && (
+                <p className="text-xs text-danger">{createErrors.password.message}</p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label className="label">Role</label>
+              <Select
+                value={role}
+                onChange={(v) => setValue("role", v as "ADMIN" | "OPERATOR")}
+                options={ROLE_OPTS}
+              />
+            </div>
+
+            {role === "OPERATOR" && (
+              <AccessFields
+                allBots={allBots}
+                onAllBots={(v) => setValue("allBots", v)}
+                bots={bots}
+                allowedBots={allowedBots}
+                onToggleBot={toggleCreateBot}
+                allPages={allPages}
+                onAllPages={(v) => setValue("allPages", v)}
+                allowedPages={allowedPages}
+                onTogglePage={toggleCreatePage}
+              />
+            )}
+          </ModalShell>
+        </form>
       )}
 
       {editing && (
@@ -381,10 +551,13 @@ function EditUserModal({
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => Promise<void>;
 }) {
+  const [username, setUsername] = useState(user.username);
+  const [displayName, setDisplayName] = useState(user.displayName ?? "");
   const [role, setRole] = useState(user.role);
   const [isActive, setIsActive] = useState(user.isActive);
   const [allBots, setAllBots] = useState(user.allBotsAccess);
   const [allowedBots, setAllowedBots] = useState<string[]>(user.allowedBots);
+  const [allPages, setAllPages] = useState(user.allPagesAccess);
   const [allowedPages, setAllowedPages] = useState<string[]>(user.allowedPages);
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -397,11 +570,16 @@ function EditUserModal({
     setSaving(true);
     try {
       await onSave({
+        ...(username.trim() && username.trim() !== user.username
+          ? { username: username.trim() }
+          : {}),
+        displayName: displayName.trim() || null,
         role,
         isActive,
         allBotsAccess: role === "ADMIN" ? true : allBots,
         allowedBots: role === "OPERATOR" && !allBots ? allowedBots : [],
-        allowedPages: role === "ADMIN" ? [] : allowedPages,
+        allPagesAccess: role === "ADMIN" ? true : allPages,
+        allowedPages: role === "OPERATOR" && !allPages ? allowedPages : [],
         ...(newPassword ? { password: newPassword } : {}),
       });
     } finally {
@@ -410,108 +588,93 @@ function EditUserModal({
   }
 
   return (
-    <div
-      className="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="modal-pop card max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="font-semibold text-ink">
+    <ModalShell
+      locked={saving}
+      onClose={onClose}
+      icon={
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      }
+      title={
+        <span>
           Edit · <span className="text-brand">{user.username}</span>
-        </h2>
-
-        <div className="grid grid-cols-2 gap-3">
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value as "ADMIN" | "OPERATOR")}
-            className="input"
-          >
-            <option value="OPERATOR">Operator</option>
-            <option value="ADMIN">Admin</option>
-          </select>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="accent-brand"
-            />
-            Aktif
-          </label>
-        </div>
-
-        {role === "OPERATOR" && (
-          <>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input
-                type="checkbox"
-                checked={allBots}
-                onChange={(e) => setAllBots(e.target.checked)}
-                className="accent-brand"
-              />
-              Akses semua bot
-            </label>
-            {!allBots && (
-              <div className="flex flex-wrap gap-2">
-                {bots.map((b) => (
-                  <label
-                    key={b.id}
-                    className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs text-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={allowedBots.includes(b.id)}
-                      onChange={() => setAllowedBots((p) => toggle(p, b.id))}
-                      className="accent-brand"
-                    />
-                    {b.name}
-                  </label>
-                ))}
-              </div>
-            )}
-            <div className="space-y-1">
-              <p className="text-xs text-faint">
-                Halaman yang boleh diakses (kosong = semua)
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {PAGE_OPTS.map((p) => (
-                  <label
-                    key={p.slug}
-                    className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs text-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={allowedPages.includes(p.slug)}
-                      onChange={() => setAllowedPages((x) => toggle(x, p.slug))}
-                      className="accent-brand"
-                    />
-                    {p.label}
-                  </label>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-
-        <input
-          type="password"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          placeholder="Reset password (opsional)"
-          className="input"
-        />
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="btn-ghost">
+        </span>
+      }
+      subtitle="Ubah identitas & hak akses"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="btn-ghost">
             Batal
           </button>
           <button onClick={submit} disabled={saving} className="btn-primary">
             {saving ? "Menyimpan…" : "Simpan"}
           </button>
+        </>
+      }
+    >
+      <div className="space-y-1.5">
+        <label className="label">Username</label>
+        <input
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Username login"
+          className="input"
+        />
+        <p className="text-[11px] text-faint">
+          Dipakai untuk login. Minimal 3 karakter, harus unik.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="label">Nama tampilan</label>
+        <input
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder="Kosongkan untuk pakai username"
+          className="input"
+        />
+      </div>
+
+      <div className="flex items-end gap-3">
+        <div className="flex-1 space-y-1.5">
+          <label className="label">Role</label>
+          <Select
+            value={role}
+            onChange={(v) => setRole(v as "ADMIN" | "OPERATOR")}
+            options={ROLE_OPTS}
+          />
+        </div>
+        <div className="pb-2.5">
+          <Switch checked={isActive} onChange={setIsActive} label="Aktif" />
         </div>
       </div>
-    </div>
+
+      {role === "OPERATOR" && (
+        <AccessFields
+          allBots={allBots}
+          onAllBots={setAllBots}
+          bots={bots}
+          allowedBots={allowedBots}
+          onToggleBot={(id) => setAllowedBots((p) => toggle(p, id))}
+          allPages={allPages}
+          onAllPages={setAllPages}
+          allowedPages={allowedPages}
+          onTogglePage={(slug) => setAllowedPages((x) => toggle(x, slug))}
+        />
+      )}
+
+      <div className="space-y-1.5">
+        <label className="label">Reset password</label>
+        <input
+          type="password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          placeholder="Kosongkan jika tidak diubah"
+          className="input"
+        />
+      </div>
+    </ModalShell>
   );
 }

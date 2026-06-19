@@ -39,10 +39,9 @@ export function botIdFilterFor(user: User): { in: string[] } | undefined {
   return { in: user.allowedBots };
 }
 
-/** Operator boleh akses halaman? allowedPages kosong = semua (fail-open). */
+/** Operator boleh akses halaman? allPagesAccess = semua; selain itu cek allowedPages. */
 export function canAccessPage(user: User, page: string): boolean {
-  if (user.role === "ADMIN") return true;
-  if (user.allowedPages.length === 0) return true;
+  if (user.role === "ADMIN" || user.allPagesAccess) return true;
   return user.allowedPages.includes(page);
 }
 

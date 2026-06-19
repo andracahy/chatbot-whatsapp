@@ -39,6 +39,7 @@ call site.
 | Realtime QR/status/chat | `modules/realtime.md` |
 | Auth & proteksi route | `modules/auth-session.md` |
 | Endpoint API (semua domain) | `modules/api-routes.md` |
+| **Export laporan harian (N8N)** | `modules/daily-report-api.md` |
 | **SLA: metrik balas, pending, dead-air** | `modules/sla.md` |
 | Scoring transkrip (5 KPI) | `modules/scoring.md` |
 | RAG / knowledge base | `modules/rag.md` |

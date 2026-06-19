@@ -12,14 +12,14 @@ interface Row {
   avgComposite: number;
   count: number;
   countMax: number;
-  medianResponseMs: number;
+  avgResponseMs: number;
   trend: number[];
   needsAttention: boolean;
 }
 interface Kpis {
   teamComposite: number;
   conversationsScored: number;
-  medianResponseMs: number;
+  avgResponseMs: number;
   botsNeedingAttention: number;
 }
 
@@ -75,7 +75,7 @@ export default function LeaderboardClient() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Nilai Tim" value={kpis ? `${kpis.teamComposite}/5` : "—"} tone={kpis ? scoreTone(kpis.teamComposite) : "default"} sub="rata-rata semua agen" />
         <Stat label="Chat Dinilai" value={kpis ? kpis.conversationsScored.toLocaleString("id-ID") : "—"} sub="total percakapan" />
-        <Stat label="Median Balas" value={kpis ? fmtMs(kpis.medianResponseMs) : "—"} sub="waktu balas tipikal" />
+        <Stat label="Rata-rata Balas" value={kpis ? fmtMs(kpis.avgResponseMs) : "—"} sub="rata-rata waktu balas" />
         <Stat label="Perlu Perhatian" value={kpis ? String(kpis.botsNeedingAttention) : "—"} tone={kpis && kpis.botsNeedingAttention > 0 ? "warn" : "good"} sub="agen nilai rendah" />
       </div>
 
@@ -92,7 +92,7 @@ export default function LeaderboardClient() {
                 <th className="px-4 py-2.5 font-medium">Agen</th>
                 <th className="px-4 py-2.5 font-medium">Chat</th>
                 <th className="px-4 py-2.5 font-medium">Nilai</th>
-                <th className="px-4 py-2.5 font-medium">Median Balas</th>
+                <th className="px-4 py-2.5 font-medium">Rata-rata Balas</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Tren</th>
               </tr>
             </thead>
@@ -126,7 +126,7 @@ export default function LeaderboardClient() {
                   <td className={`px-4 py-3 font-semibold tabular-nums ${TONE_TEXT[scoreTone(r.avgComposite)]}`}>
                     {r.avgComposite}/5
                   </td>
-                  <td className="px-4 py-3 text-muted tabular-nums">{fmtMs(r.medianResponseMs)}</td>
+                  <td className="px-4 py-3 text-muted tabular-nums">{fmtMs(r.avgResponseMs)}</td>
                   <td className="hidden px-4 py-3 sm:table-cell">
                     <div className="w-24">
                       <Sparkline values={r.trend.filter((v) => v > 0).length >= 2 ? r.trend : []} />

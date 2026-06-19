@@ -10,6 +10,8 @@ import { canGreetToday, markGreeted, timeGreeting } from "@/lib/ai/greeting";
 import { retrieveContext } from "@/lib/ai/rag";
 import { checkAutoReplyGates } from "@/lib/ai/auto-reply-gates";
 import { generateSalesReply } from "@/lib/ai/sales-reply";
+import { generateSupportReply } from "@/lib/ai/support-reply";
+import { generateAdminReply } from "@/lib/ai/admin-reply";
 
 const logger = pino({ level: "error" });
 
@@ -47,6 +49,16 @@ export async function generateAutoReply(
     // Bot role SALES: delegasi ke handler khusus (customer check + registration + cart).
     if (bot.role === "SALES") {
       return generateSalesReply({ conversation, message, bot, isMentioned: input.isMentioned });
+    }
+
+    // Bot role SUPPORT: langsung ke model technical-support-alvamitra (prompt built-in).
+    if (bot.role === "SUPPORT") {
+      return generateSupportReply({ conversation, message, bot, isMentioned: input.isMentioned });
+    }
+
+    // Bot role ADMIN: langsung ke model admin-bogor-cctv (prompt built-in).
+    if (bot.role === "ADMIN") {
+      return generateAdminReply({ conversation, message, bot, isMentioned: input.isMentioned });
     }
 
     const config = resolveAiConfig(bot.aiConfig);

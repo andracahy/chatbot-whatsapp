@@ -27,9 +27,8 @@ const TONE_TEXT: Record<Tone, string> = {
 
 // Warna nilai skor 0–5 (ambang sama seperti project lama).
 export function scoreTone(n: number): Tone {
-  if (n >= 4.3) return "good";
-  if (n >= 3.8) return "default";
-  if (n >= 3.3) return "warn";
+  if (n >= 4) return "good";
+  if (n >= 3) return "warn";
   return "bad";
 }
 

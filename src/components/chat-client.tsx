@@ -16,7 +16,13 @@ import { useSocket } from "@/hooks/use-socket";
 import { BotFilter } from "@/components/bot-filter";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { MessageThread } from "@/components/chat/message-thread";
+import CrmCallExportModal from "@/components/chat/crm-call-export-modal";
 import type { StagedFile } from "@/components/chat/staged-preview";
+
+// Batas lebar panel daftar percakapan (px), desktop.
+const LIST_MIN = 240;
+const LIST_MAX = 560;
+const LIST_DEFAULT = 320;
 
 export default function ChatClient({
   bots,
@@ -32,11 +38,15 @@ export default function ChatClient({
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [text, setText] = useState("");
+  // Pesan yang sedang diedit (null = mode kirim biasa).
+  const [editing, setEditing] = useState<MessageView | null>(null);
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<ConversationView[] | null>(null);
   // File yang sudah dipilih tapi BELUM dikirim (mode konfirmasi/compose).
   const [staged, setStaged] = useState<StagedFile | null>(null);
+  // Modal Export-to-Call (CRM SmartJMP) — export pesan termuat percakapan ini.
+  const [crmExportOpen, setCrmExportOpen] = useState(false);
   // Perekaman voice note.
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
@@ -49,6 +59,45 @@ export default function ChatClient({
   useEffect(() => {
     selectedRef.current = selected;
   }, [selected]);
+
+  // Lebar panel daftar (resizable, desktop) — preferensi di localStorage.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widthRef = useRef(LIST_DEFAULT);
+  const [listWidth, setListWidth] = useState(LIST_DEFAULT);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem("chat-list-width"));
+    if (saved >= LIST_MIN && saved <= LIST_MAX) {
+      widthRef.current = saved;
+      setListWidth(saved);
+    }
+  }, []);
+
+  function startResize(e: React.MouseEvent) {
+    e.preventDefault();
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    function onMove(ev: MouseEvent) {
+      const left = containerRef.current?.getBoundingClientRect().left ?? 0;
+      const w = Math.min(LIST_MAX, Math.max(LIST_MIN, ev.clientX - left));
+      widthRef.current = w;
+      setListWidth(w);
+    }
+    function onUp() {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      localStorage.setItem("chat-list-width", String(widthRef.current));
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    }
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
+  function resetWidth() {
+    widthRef.current = LIST_DEFAULT;
+    setListWidth(LIST_DEFAULT);
+    localStorage.setItem("chat-list-width", String(LIST_DEFAULT));
+  }
 
   const botName = useCallback(
     (botId: string) => bots.find((b) => b.id === botId)?.name ?? "?",
@@ -71,12 +120,31 @@ export default function ChatClient({
         );
       }
     },
+    onMessageUpdate: (m) => {
+      if (selectedRef.current && m.conversationId === selectedRef.current.id) {
+        setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
+      }
+    },
   });
 
   // Scroll ke bawah saat pesan bertambah.
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [messages]);
+
+  // ESC: keluar bertahap — batal rekam → batal media → tutup percakapan.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (recording) cancelRecording();
+      else if (editing) cancelEdit();
+      else if (staged) cancelStaged();
+      else if (selected) setSelected(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, editing, staged, selected]);
 
   // Debounce pencarian percakapan.
   useEffect(() => {
@@ -97,6 +165,8 @@ export default function ChatClient({
   const openConversation = useCallback(async (c: ConversationView) => {
     setSelected(c);
     setMessages([]);
+    setEditing(null);
+    setText("");
     setLoadingMsgs(true);
     // Reset unread (optimistic) + mark-read di server.
     if (c.unreadCount > 0) {
@@ -292,6 +362,7 @@ export default function ChatClient({
 
   async function onSend(e: React.FormEvent) {
     e.preventDefault();
+    if (editing) return void onSaveEdit();
     if (staged) return void onSendStaged();
     if (!selected || !text.trim()) return;
     setSending(true);
@@ -310,6 +381,63 @@ export default function ChatClient({
       alert(err instanceof Error ? err.message : "Gagal mengirim");
     } finally {
       setSending(false);
+    }
+  }
+
+  // === Edit & hapus pesan ===
+  function startEdit(m: MessageView) {
+    cancelStaged();
+    setEditing(m);
+    setText(m.text ?? "");
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText("");
+  }
+
+  async function onSaveEdit() {
+    if (!selected || !editing || !text.trim()) return;
+    setSending(true);
+    try {
+      const res = await fetch(
+        `/api/conversations/${selected.id}/messages/${editing.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text.trim() }),
+        },
+      );
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error ?? "Gagal mengedit");
+      }
+      // Tampilan nyata via event message:update.
+      setEditing(null);
+      setText("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengedit");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function deleteMessage(m: MessageView) {
+    if (!selected) return;
+    if (!confirm("Tarik pesan ini untuk semua orang?")) return;
+    try {
+      const res = await fetch(
+        `/api/conversations/${selected.id}/messages/${m.id}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error ?? "Gagal menarik pesan");
+      }
+      if (editing?.id === m.id) cancelEdit();
+      // Tampilan nyata via event message:update.
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menarik pesan");
     }
   }
 
@@ -377,6 +505,17 @@ export default function ChatClient({
     void applyBlock({ method: "DELETE" }, { blocked: false, blockScope: null });
   }
 
+  // Export transkrip ke CSV: endpoint ber-attachment, cukup picu unduhan via anchor.
+  function onExport() {
+    if (!selected) return;
+    const a = document.createElement("a");
+    a.href = `/api/conversations/${selected.id}/export`;
+    a.download = `chat-${selected.id}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
   const filtered = useMemo(
     () => (botFilter ? conversations.filter((c) => c.botId === botFilter) : conversations),
     [conversations, botFilter],
@@ -391,7 +530,11 @@ export default function ChatClient({
         <BotFilter bots={bots} value={botFilter} onChange={setBotFilter} />
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div
+        ref={containerRef}
+        className="flex min-h-0 flex-1"
+        style={{ ["--list-w" as string]: `${listWidth}px` }}
+      >
         <ConversationList
           conversations={filtered}
           selected={selected}
@@ -401,6 +544,14 @@ export default function ChatClient({
           onSearch={setSearch}
           onOpen={openConversation}
           botName={botName}
+        />
+
+        {/* Pegangan resize daftar (desktop) — drag ubah lebar, klik-dua reset */}
+        <div
+          onMouseDown={startResize}
+          onDoubleClick={resetWidth}
+          title="Geser untuk ubah lebar (klik dua kali untuk reset)"
+          className="hidden w-1 shrink-0 cursor-col-resize bg-line/40 transition-colors hover:bg-brand/50 md:block"
         />
 
         <MessageThread
@@ -415,6 +566,7 @@ export default function ChatClient({
           threadRef={threadRef}
           fileRef={fileRef}
           botName={botName}
+          editing={editing}
           onBack={() => setSelected(null)}
           onPickFile={onPickFile}
           onCancelStaged={cancelStaged}
@@ -423,11 +575,27 @@ export default function ChatClient({
           onToggleTakeover={onToggleTakeover}
           onBlock={onBlock}
           onUnblock={onUnblock}
+          onExport={onExport}
+          onExportCall={() => setCrmExportOpen(true)}
+          onEditMessage={startEdit}
+          onDeleteMessage={deleteMessage}
+          onCancelEdit={cancelEdit}
           onStartRecording={startRecording}
           onStopRecording={stopRecording}
           onCancelRecording={cancelRecording}
         />
       </div>
+
+      {crmExportOpen && selected && (
+        <CrmCallExportModal
+          conversationId={selected.id}
+          customerName={selected.name ?? selected.phoneNumber ?? selected.remoteJid.split("@")[0]}
+          messageIds={messages.filter((m) => !m.revoked).map((m) => m.id)}
+          imageCount={messages.filter((m) => m.type === "IMAGE" && !m.revoked).length}
+          onClose={() => setCrmExportOpen(false)}
+          onSuccess={() => setCrmExportOpen(false)}
+        />
+      )}
     </div>
   );
 }

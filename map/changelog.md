@@ -2,6 +2,124 @@
 
 ---
 
+## 2026-06-19 — Feature: Export-to-Call CRM SmartJMP (Phase 2 dari ADR 009)
+
+**Trigger**: lanjutan Phase 1 — port penuh fitur Export-to-Call dari project lama `chatbot`.
+
+**Backend** (`src/lib/crm/`):
+- `config.ts`: base URL SmartJMP (`SMARTJMP_API_BASE`), endpoints (CRM_CALL_CREATE,
+  CRM_ACCOUNT_LIST, CRM_ACCOUNT_LOOKUP), CRM_CONFIG, `resolveUserCrmToken` (decrypt key user
+  → fallback `CRM_CALL_API_KEY` → `MISSING_CRM_KEY` 412), parser response/account, stripEmoji.
+- `call-export.ts`: `exportConversationToCrmCall` — ambil `Message` (ids/dateFilter), format
+  Keterangan `[HH:mm] Pengirim: isi` (WIB, tanpa emoji), multipart ke CRM_CALL_CREATE +
+  Bearer, lampirkan foto dari `MEDIA_DIR` (max 10, jpeg/png), parse `Status==='Sukses'`.
+
+**Routes**: `POST /api/conversations/[id]/export-crm-call` (single), `POST /api/crm/export-call/bulk`
+(sequential, max 50), `GET /api/crm/active-sessions` (session per tanggal, groupBy Message),
+`GET /api/crm/accounts` (proxy dropdown), `POST /api/profile/crm-key/test` (validasi via lookup).
+
+**Frontend**: halaman `/dashboard/export-call` (`ExportCallClient` — filter bot/tanggal/callType,
+daftar session, export bulk) + nav item "Export Call" (OPERASI, pageKey gated, + PAGE_OPTS akun).
+Modal `CrmCallExportModal` di Chat (account search, subject, purpose, type) dipicu tombol di
+header `MessageThread` (`onExportCall`, export pesan termuat). Tombol "Test koneksi" di kartu CRM
+key profil.
+
+**Env**: `.env` + `SMARTJMP_API_BASE` (production intranet), `CRM_ORGANISASI_KODE`, `CRM_CALL_API_KEY`.
+
+**Catatan port**: native `fetch`+`FormData`+`Blob` (bukan axios/form-data); Mongo `ChatLog`→Prisma
+`Message`, tanpa model `CRMAccount` (account via dropdown manual saja). `tsc` bersih.
+
+---
+
+## 2026-06-19 — Feature: CRM Key per-user + redesign sidebar profil (Phase 1 dari ADR 009)
+
+**Trigger**: User minta sidebar profil dibuat seperti project lama `chatbot` — kartu STATUS BOT
++ popover UserMenu (identitas, chip CRM Key, Profil Saya, Logout). CRM Key dipakai fitur
+Export-to-Call (di-PLAN, belum dibuat). Lihat `decisions/009-crm-export-call.md`.
+
+**Yang dibuat (Phase 1)**:
+- `src/lib/crypto.ts` (baru): AES-256-GCM `encrypt/decrypt/looksEncrypted`, key dari
+  `ENCRYPTION_SECRET` (base64 32 byte).
+- `User.crmApiKey` + `crmApiKeyUpdatedAt` (migrasi `20260619100000_user_crm_key`, additive).
+- `GET /api/auth/me`: tambah `hasCrmApiKey` + `crmApiKeyUpdatedAt`.
+- `PUT/DELETE /api/profile/crm-key` (set terenkripsi / hapus).
+- `sidebar.tsx`: kartu `StatusBotCard` (fetch `/api/bots`, hitung `status==="CONNECTED"`,
+  refetch 30s) + komponen `UserMenu` (popover ke atas) menggantikan tombol Keluar standalone.
+  Dot avatar amber bila CRM key belum diatur. Prop `user` kini bawa `role`.
+- `profile-client.tsx`: kartu "Integrasi CRM" — set/hapus key + status terpasang.
+- `.env`: `ENCRYPTION_SECRET` terisi (generated). `.env.example`: + placeholder & catatan Phase 2.
+
+**Phase 2 (RENCANA, belum)**: Export-to-Call (service SmartJMP HTTP + bulk page + modal chat +
+`/api/crm/*`). Detail lengkap di ADR 009. Butuh env `SMARTJMP_API_BASE`, `CRM_CALL_API_KEY`.
+
+**Verifikasi**: `tsc` bersih (kecuali noise `.next/`). Round-trip enkripsi diuji OK.
+⚠️ Restart dev server agar Prisma client baru (kolom crmApiKey) kebaca (DLL terkunci saat generate).
+
+---
+
+## 2026-06-19 — UI: rampingkan Pengaturan, prompt penilaian & batch-skor pindah ke Transkrip
+
+**Trigger**: User minta reduksi fitur di halaman Pengaturan — hapus Knowledge Base &
+editor Prompt Penilaian AI dari sana; pindahkan prompt ke halaman Transkrip; tambah
+tombol "Nilai semua" (batch) seperti "Hitung sekarang" di Funnel.
+
+**Yang berubah**:
+- `settings-client.tsx`: kini **hanya daftar blokir**. Section Knowledge Base & komponen
+  `ScoringPromptSection` dihapus dari UI (state/fetch terkait ikut dibuang). Container
+  diperkecil `max-w-3xl`. Backend `/api/knowledge` & `/api/scoring/prompt` TIDAK disentuh.
+- `perf/scoring-prompt-dialog.tsx` (baru): editor prompt penilaian per-role (GET/PUT
+  `/api/scoring/prompt`), pola modal sama dgn `score-correct-dialog`.
+- `transcript-score-client.tsx`: toolbar admin tambah tombol "Prompt" (buka dialog) +
+  "Nilai semua" (`scoreAll` → `POST /api/scoring/cron?days=<range>&limit=200` → refetch).
+  Mirror persis tombol batch di `FunnelClient`.
+
+**Catatan**: knowledge/RAG backend tetap gated `AI_RAG_ENABLED` (lihat `rag.md`). Prompt
+penilaian masih default bila belum di-set. `tsc` bersih (kecuali noise `.next/` generated).
+
+---
+
+## 2026-06-19 — RBAC: ganti fail-open halaman dengan flag `allPagesAccess`
+
+**Trigger**: User minta akses halaman operator dibuat seperti akses bot (switch "semua",
+kalau OFF pilih satu-satu) — "jangan kosong = semua".
+
+**Yang berubah**: kolom `User.allPagesAccess Boolean @default(true)` + migrasi
+`20260619000000_all_pages_access` (backfill: operator dgn `allowedPages` non-kosong → `false`).
+`session.canAccessPage`, `sidebar.canSee`, `dashboard/layout.tsx`, API users (create/patch +
+select), `/api/auth/me`, `accounts-client` (switch + chip). Detail di `rbac.md`. ⚠️ Dev server
+perlu restart agar Prisma client baru kebaca (DLL terkunci saat `generate`).
+
+---
+
+## 2026-06-19 — Feature: Daily Report API (export N8N, port dari project lama)
+
+**Trigger**: User minta terapkan `/api/reports/daily` (project lama `chatbot`) ke
+project baru — output & cara export **sama persis**.
+
+**Temuan**: project lama bedakan AI vs Operator (kolom Takeover) via
+`ChatLog.metadata.source==='operator'`. Project baru: balasan AI & operator lewat
+jalur sama (`sock.sendMessage`→echo→`messages.upsert`) **tanpa penanda**.
+
+**Yang dibuat**:
+- `src/lib/baileys/operator-origin.ts` (baru): registry `waMessageId` operator di
+  globalThis (pola singleton decisions/003).
+- `bot-send.ts`: `sendText`/`sendMedia` catat id pesan terkirim → `markOperatorSent`.
+- `message-store.ts`: saat persist echo OUTBOUND, `takeOperatorSent` → set
+  `metadata.source='operator'`.
+- `src/lib/reports/daily-report.ts` (baru): `generateDailyReport` — port logika lama
+  ke Prisma/Message (WIB boundary, pairing user↔reply, exclude grup + SlaExclusion,
+  sort botName→waktu). Kolom sama persis.
+- `src/app/api/reports/daily/route.ts` (baru): GET, auth `CRON_API_KEY` (header
+  `X-API-Key` / `?apiKey=`), output **array polos** (N8N-compatible).
+
+**Keputusan user (AskUserQuestion)**: takeover akurat (tambah penanda) + exclude grup
+& Abaikan SLA.
+
+**Verifikasi**: `tsc` bersih (sisa error pre-existing modul sales). Penanda operator
+hanya untuk pesan BARU (data lama → kolom Bot Reply). Wajib isi `CRON_API_KEY` di `.env`.
+
+---
+
 ## 2026-06-18 — Investigasi lanjut: tambah rbac.md, media-utils.md, update ai-layer0.md
 
 Tiga komponen signifikan belum terdokumentasi setelah audit pertama:

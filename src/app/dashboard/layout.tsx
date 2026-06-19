@@ -15,8 +15,9 @@ export default async function DashboardLayout({
   return (
     <DashboardShell
       isAdmin={user.role === "ADMIN"}
+      allPagesAccess={user.allPagesAccess}
       allowedPages={user.allowedPages}
-      user={{ username: user.username, displayName: user.displayName }}
+      user={{ username: user.username, displayName: user.displayName, role: user.role }}
     >
       {children}
     </DashboardShell>

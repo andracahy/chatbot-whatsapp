@@ -49,13 +49,21 @@ export function Select({
     function dismiss() {
       setOpen(false);
     }
+    function onScroll(e: Event) {
+      // Tutup hanya jika scroll terjadi di ancestor button (posisi button bergeser).
+      // Scroll di container saudara (mis. panel list) diabaikan.
+      const target = e.target as Node;
+      if (target === document || btnRef.current?.closest(":not(html)") === target || (target as Element).contains?.(btnRef.current)) {
+        dismiss();
+      }
+    }
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
+      document.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
 

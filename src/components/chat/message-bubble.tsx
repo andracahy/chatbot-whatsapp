@@ -18,13 +18,25 @@ export function DaySeparator({ iso }: { iso: string }) {
 export function MessageBubble({
   m,
   isGroup,
+  onEdit,
+  onDelete,
 }: {
   m: MessageView;
   isGroup: boolean;
+  onEdit?: (m: MessageView) => void;
+  onDelete?: (m: MessageView) => void;
 }) {
   const mine = m.fromMe;
+  const canAct = mine && !m.revoked && (Boolean(onEdit) || Boolean(onDelete));
   return (
-    <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+    <div className={`group flex items-center gap-1 ${mine ? "justify-end" : "justify-start"}`}>
+      {canAct && (
+        <MessageActions
+          m={m}
+          onEdit={m.type === "TEXT" ? onEdit : undefined}
+          onDelete={onDelete}
+        />
+      )}
       <div
         className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
           mine
@@ -61,6 +73,69 @@ export function MessageBubble({
           {fmtTime(m.timestamp)}
         </p>
       </div>
+    </div>
+  );
+}
+
+// Menu aksi pesan keluar (Edit/Hapus) — muncul saat hover bubble. Pola dropdown
+// solid (bg-surface + border + shadow) mengikuti BlockMenu.
+function MessageActions({
+  m,
+  onEdit,
+  onDelete,
+}: {
+  m: MessageView;
+  onEdit?: (m: MessageView) => void;
+  onDelete?: (m: MessageView) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative self-center">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Aksi pesan"
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink ${
+          open ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+        }`}
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+          <circle cx="12" cy="5" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="12" cy="19" r="1.6" />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 z-40 mt-1 min-w-[130px] overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-2xl">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onEdit(m);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-ink transition hover:bg-surface-2"
+              >
+                ✏️ Edit
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onDelete(m);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-danger transition hover:bg-danger-soft"
+              >
+                🗑️ Hapus
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

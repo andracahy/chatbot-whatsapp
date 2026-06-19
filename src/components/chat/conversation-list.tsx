@@ -29,7 +29,7 @@ export function ConversationList({
 
   return (
     <aside
-      className={`w-full shrink-0 overflow-y-auto border-r border-line bg-bg-soft/40 md:w-80 ${
+      className={`w-full shrink-0 overflow-y-auto border-r border-line bg-bg-soft/40 md:w-[var(--list-w,20rem)] ${
         selected ? "hidden md:block" : "block"
       }`}
     >

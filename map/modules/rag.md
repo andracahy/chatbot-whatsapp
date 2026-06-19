@@ -8,6 +8,9 @@
 - Source: `src/lib/ai/rag.ts`. Model: `KnowledgeChunk`.
 - Ingest: `POST /api/knowledge` (admin). Retrieve: `auto-reply.ts` (sebelum generateReply).
 - Embedding lewat L0: `AiService.embed` → `provider.embed`. Lihat `ai-layer0.md`.
+- ⚠️ **UI knowledge dihapus dari halaman Pengaturan (2026-06-19)**. Backend (`/api/knowledge`,
+  ingest/retrieve) tetap utuh & gated; saat ini hanya tak ada form di dashboard. Bila perlu
+  kelola chunk lagi, pasang ulang UI atau pakai API langsung.
 
 ## Interface Publik
 | Export | Tipe | Dipakai oleh |

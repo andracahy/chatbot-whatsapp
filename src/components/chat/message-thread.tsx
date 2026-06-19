@@ -1,12 +1,24 @@
 "use client";
 
-import { Fragment, type RefObject } from "react";
+import { type RefObject } from "react";
 import type { ConversationView, MessageView } from "@/lib/types";
 import { BlockMenu } from "@/components/block-menu";
 import { ConvAvatar } from "./conv-avatar";
 import { DaySeparator, MessageBubble } from "./message-bubble";
 import { StagedPreview, type StagedFile } from "./staged-preview";
 import { convTitle, convNumber, dayKey, fmtDuration } from "./utils";
+
+// Kelompokkan pesan berurutan per hari (untuk separator sticky non-overlap).
+function groupByDay(messages: MessageView[]) {
+  const groups: { key: string; iso: string; items: MessageView[] }[] = [];
+  for (const m of messages) {
+    const key = dayKey(new Date(m.timestamp));
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(m);
+    else groups.push({ key, iso: m.timestamp, items: [m] });
+  }
+  return groups;
+}
 
 type Props = {
   selected: ConversationView | null;
@@ -20,6 +32,7 @@ type Props = {
   threadRef: RefObject<HTMLDivElement | null>;
   fileRef: RefObject<HTMLInputElement | null>;
   botName: (botId: string) => string;
+  editing: MessageView | null;
   onBack: () => void;
   onPickFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onCancelStaged: () => void;
@@ -28,6 +41,11 @@ type Props = {
   onToggleTakeover: () => void;
   onBlock: (scope: "GLOBAL" | "PER_BOT") => void;
   onUnblock: () => void;
+  onExport: () => void;
+  onExportCall: () => void;
+  onEditMessage: (m: MessageView) => void;
+  onDeleteMessage: (m: MessageView) => void;
+  onCancelEdit: () => void;
   onStartRecording: () => void;
   onStopRecording: () => void;
   onCancelRecording: () => void;
@@ -45,6 +63,7 @@ export function MessageThread({
   threadRef,
   fileRef,
   botName,
+  editing,
   onBack,
   onPickFile,
   onCancelStaged,
@@ -53,6 +72,11 @@ export function MessageThread({
   onToggleTakeover,
   onBlock,
   onUnblock,
+  onExport,
+  onExportCall,
+  onEditMessage,
+  onDeleteMessage,
+  onCancelEdit,
   onStartRecording,
   onStopRecording,
   onCancelRecording,
@@ -117,6 +141,57 @@ export function MessageThread({
               )}
               {selected.takenOver ? "Take over aktif" : "Take over"}
             </button>
+            <button
+              onClick={onExport}
+              className="shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink"
+              aria-label="Export chat ke CSV"
+              title="Export chat (CSV)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              onClick={onExportCall}
+              className="shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink"
+              aria-label="Export ke CRM Call"
+              title="Export ke CRM Call (SmartJMP)"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 3h6v6M20 3l-8 8" />
+                <path d="M20 15.5v3a2 2 0 0 1-2.2 2 18 18 0 0 1-7.8-2.8 17.5 17.5 0 0 1-5.4-5.4A18 18 0 0 1 1.8 2.5 2 2 0 0 1 3.8 3h2.7a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2L7.3 12a14 14 0 0 0 4.7 4.7l.8-1.3a2 2 0 0 1 2-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2Z" />
+              </svg>
+            </button>
+            <button
+              onClick={onBack}
+              className="hidden shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink md:flex"
+              aria-label="Tutup percakapan"
+              title="Tutup (Esc)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  d="M18 6L6 18M6 6l12 12"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
           </div>
 
           {/* Daftar pesan */}
@@ -127,22 +202,22 @@ export function MessageThread({
             {loadingMsgs ? (
               <p className="text-center text-sm text-faint">Memuat...</p>
             ) : (
-              messages.map((m, i) => {
-                const prev = messages[i - 1];
-                const showDay =
-                  !prev ||
-                  dayKey(new Date(prev.timestamp)) !==
-                    dayKey(new Date(m.timestamp));
-                return (
-                  <Fragment key={m.id}>
-                    {showDay && <DaySeparator iso={m.timestamp} />}
+              groupByDay(messages).map((g) => (
+                // Wrapper per-hari = containing block bagi separator sticky,
+                // agar chip hari ikut tergulir keluar (tak saling timpa).
+                <div key={g.key} className="space-y-2">
+                  <DaySeparator iso={g.iso} />
+                  {g.items.map((m) => (
                     <MessageBubble
+                      key={m.id}
                       m={m}
                       isGroup={selected.type === "GROUP"}
+                      onEdit={onEditMessage}
+                      onDelete={onDeleteMessage}
                     />
-                  </Fragment>
-                );
-              })
+                  ))}
+                </div>
+              ))
             )}
           </div>
 
@@ -160,6 +235,24 @@ export function MessageThread({
             />
             {staged && (
               <StagedPreview staged={staged} onCancel={onCancelStaged} />
+            )}
+            {editing && (
+              <div className="flex items-center gap-2 rounded-xl border-l-[3px] border-brand bg-surface-2 px-3 py-2">
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-brand">Mengedit pesan</p>
+                  <p className="truncate text-xs text-muted">{editing.text}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCancelEdit}
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-muted transition hover:bg-surface-3 hover:text-ink"
+                >
+                  Batal
+                </button>
+              </div>
             )}
             {recording ? (
               <div className="flex items-center gap-3 rounded-xl border border-danger/40 bg-danger-soft px-3 py-2">
@@ -185,24 +278,35 @@ export function MessageThread({
               </div>
             ) : (
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={sending}
-                  title="Lampirkan foto / video / dokumen"
-                  className="shrink-0 rounded-xl border border-line px-3 py-2 text-base text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50"
-                >
-                  📎
-                </button>
+                {!editing && (
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={sending}
+                    title="Lampirkan foto / video / dokumen"
+                    className="shrink-0 rounded-xl border border-line px-3 py-2 text-base text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+                  >
+                    📎
+                  </button>
+                )}
                 <input
                   value={text}
                   onChange={(e) => onTextChange(e.target.value)}
                   placeholder={
-                    staged ? "Tambah keterangan…" : "Ketik balasan..."
+                    editing
+                      ? "Edit pesan…"
+                      : staged
+                        ? "Tambah keterangan…"
+                        : "Ketik balasan..."
                   }
                   className="input flex-1"
+                  autoFocus={Boolean(editing)}
                 />
-                {!staged && !text.trim() ? (
+                {editing ? (
+                  <button type="submit" disabled={sending} className="btn-primary">
+                    {sending ? "Menyimpan…" : "Simpan"}
+                  </button>
+                ) : !staged && !text.trim() ? (
                   <button
                     type="button"
                     onClick={onStartRecording}

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, botFilterFor } from "@/lib/session";
-import { percentile } from "@/lib/sla/percentile";
 import { dailySeries } from "@/lib/scoring/trends";
 import { resolveRange } from "@/lib/perf-range";
 
-const ATTENTION_BELOW = 3.3; // composite < ini → "perlu perhatian"
+const ATTENTION_BELOW = 3.3;
+const avg = (arr: number[]) => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0; // composite < ini → "perlu perhatian"
 
 // Peringkat bot: rata-rata composite + median waktu balas + tren harian.
 export async function GET(req: Request) {
@@ -58,7 +58,7 @@ export async function GET(req: Request) {
       avgComposite: Math.round((a.sum / a.n) * 10) / 10,
       count: a.n,
       countMax: maxCount,
-      medianResponseMs: percentile(rtByBot.get(botId) ?? [], 50),
+      avgResponseMs: avg(rtByBot.get(botId) ?? []),
       trend: dailySeries(a.rows, days, "composite", until.getTime()),
       needsAttention: a.sum / a.n < ATTENTION_BELOW,
     }))
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
       ? Math.round((allComposite.reduce((a, b) => a + b, 0) / allComposite.length) * 10) / 10
       : 0,
     conversationsScored: scores.length,
-    medianResponseMs: percentile(metrics.map((m) => m.businessHoursMs), 50),
+    avgResponseMs: avg(metrics.map((m) => m.businessHoursMs)),
     botsNeedingAttention: leaderboard.filter((b) => b.needsAttention).length,
   };
 

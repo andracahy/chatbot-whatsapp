@@ -1,5 +1,14 @@
-import { downloadMediaMessage, jidNormalizedUser } from "@whiskeysockets/baileys";
-import type { WAMessage, WASocket, proto } from "@whiskeysockets/baileys";
+import {
+  downloadMediaMessage,
+  jidNormalizedUser,
+  WAMessageStubType,
+} from "@whiskeysockets/baileys";
+import type {
+  WAMessage,
+  WAMessageKey,
+  WASocket,
+  proto,
+} from "@whiskeysockets/baileys";
 import type { MessageType } from "@prisma/client";
 import pino from "pino";
 import { prisma } from "@/lib/db";
@@ -11,6 +20,7 @@ import {
 import { resolveInitialName, resolveSenderName } from "@/lib/baileys/display-name";
 import { avatarStale, refreshAvatar } from "@/lib/baileys/avatar";
 import { getLidMapping } from "@/lib/baileys/lid-utils";
+import { takeOperatorSent } from "@/lib/baileys/operator-origin";
 import { phoneFromJid } from "@/lib/phone";
 
 const logger = pino({ level: "error" });
@@ -415,6 +425,10 @@ export async function persistMessage(opts: {
     botName: await botNameCached(botId),
   });
 
+  // Pesan keluar yang ditandai operator (balas manual dashboard) → metadata.source.
+  // Membedakan AI vs operator untuk laporan harian (kolom Takeover).
+  const isOperator = fromMe && takeOperatorSent(waMessageId);
+
   let message = await prisma.message.create({
     data: {
       conversationId: conversation.id,
@@ -431,6 +445,7 @@ export async function persistMessage(opts: {
       quotedSender: quoted?.quotedSender ?? null,
       mediaMime: content.media?.mime ?? null,
       mediaName: content.media?.name ?? null,
+      ...(isOperator ? { metadata: { source: "operator" } } : {}),
       timestamp,
     },
   });
@@ -467,5 +482,70 @@ export async function persistMessage(opts: {
     }
   }
 
+  return { conversation, message };
+}
+
+// Segarkan preview percakapan bila pesan TERAKHIR yang berubah (edit/revoke).
+async function refreshPreviewIfLast(
+  conversationId: string,
+  changedMessageId: string,
+): Promise<void> {
+  const last = await prisma.message
+    .findFirst({
+      where: { conversationId },
+      orderBy: { timestamp: "desc" },
+      select: { id: true, text: true, type: true, revoked: true, fromMe: true },
+    })
+    .catch(() => null);
+  if (!last || last.id !== changedMessageId) return;
+  const preview = last.revoked
+    ? "pesan ditarik"
+    : (last.text ?? `[${last.type.toLowerCase()}]`);
+  await prisma.conversation
+    .update({ where: { id: conversationId }, data: { lastMessageText: preview } })
+    .catch(() => undefined);
+}
+
+// Terapkan edit/revoke yang masuk dari WhatsApp (event messages.update). Customer
+// edit/tarik pesan dari HP-nya → cermin ke DB. Return {conversation, message} bila
+// ada perubahan tersimpan, null bila pesan tak dikenal / bukan edit/revoke.
+export async function applyMessageUpdate(opts: {
+  botId: string;
+  key: WAMessageKey;
+  update: Partial<WAMessage>;
+  sock?: WASocket;
+}): Promise<PersistedMessage | null> {
+  const { botId, key, update } = opts;
+  const waMessageId = key.id;
+  if (!waMessageId) return null;
+
+  const existing = await prisma.message
+    .findUnique({ where: { botId_waMessageId: { botId, waMessageId } } })
+    .catch(() => null);
+  if (!existing) return null;
+
+  const isRevoke =
+    update.message === null ||
+    update.messageStubType === WAMessageStubType.REVOKE;
+  const edited = update.message?.editedMessage?.message;
+
+  let data: { text?: string | null; revoked?: boolean; editedAt?: Date } | null = null;
+  if (isRevoke) {
+    if (existing.revoked) return null; // idempoten
+    data = { revoked: true, text: null };
+  } else if (edited) {
+    const c = extractContent(edited);
+    if (c) data = { text: c.text, editedAt: new Date() };
+  }
+  if (!data) return null;
+
+  const message = await prisma.message.update({
+    where: { id: existing.id },
+    data,
+  });
+  const conversation = await prisma.conversation.findUniqueOrThrow({
+    where: { id: existing.conversationId },
+  });
+  await refreshPreviewIfLast(existing.conversationId, existing.id);
   return { conversation, message };
 }

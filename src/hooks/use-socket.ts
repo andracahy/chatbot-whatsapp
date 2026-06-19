@@ -10,6 +10,8 @@ interface SocketHandlers {
   onQr?: (botId: string, qrDataUrl: string) => void;
   onStatus?: (botId: string, status: BotStatus) => void;
   onMessage?: (message: MessageView) => void;
+  /** Pesan diedit/ditarik (edit/revoke) — ganti pesan lama di state. */
+  onMessageUpdate?: (message: MessageView) => void;
   onConversation?: (conversation: ConversationView) => void;
   onSlaAlert?: (payload: SlaAlertPayload) => void;
   /** Status koneksi socket — untuk indikator "live" di dashboard. */
@@ -36,6 +38,9 @@ export function useSocket(handlers: SocketHandlers) {
     );
     socket.on("message:new", (p: { message: MessageView }) =>
       ref.current.onMessage?.(p.message),
+    );
+    socket.on("message:update", (p: { message: MessageView }) =>
+      ref.current.onMessageUpdate?.(p.message),
     );
     socket.on("conversation:upsert", (p: { conversation: ConversationView }) =>
       ref.current.onConversation?.(p.conversation),

@@ -24,24 +24,27 @@
 |---|---|---|
 | `/dashboard` | `DashboardLiveClient` | **Monitoring SLA live** ala dashboard ops project lama: header+PulseDot + tombol admin "Ambang"/"Blacklist" (dialog), KPI strip 4, chart "Kecepatan Balas · 7 Hari" (legend cepat/lambat/telat + 3 stat box + histogram berwarna per-ambang), lane bawah 2-kolom: "Belum Dibalas" (tiles countdown live + tombol "Abaikan") & "Sedang Chat" (chat aktif ≤1 jam), fullscreen halaman + "Fokus" antrean. Dialog: `sla-threshold-dialog`, `sla-blacklist-dialog`. Ikon inline (tanpa lucide) |
 | `/dashboard/bots` | `DashboardClient` | Kelola bot (CRUD, QR, settings, status socket) |
-| `/dashboard/chat` | `ChatClient` | Chat logging + balas manual + media |
+| `/dashboard/chat` | `ChatClient` | Chat logging + balas manual + media + tombol **Export to Call** (modal `CrmCallExportModal` → CRM SmartJMP) |
+| `/dashboard/export-call` | `ExportCallClient` | **Export Call (bulk)**: filter bot+tanggal+Inbound/Outbound, centang session, push ke CRM Call. Gated `pageKey=export-call`. Lihat ADR 009 |
 | `/dashboard/performance` | — | **Hub**: `redirect()` → `performance/leaderboard`. Tab (`PerfTabs`): Peringkat · Laporan Balasan · Funnel · Transkrip |
 | `…/performance/leaderboard` | `LeaderboardClient` | Peringkat agen: KPI tim (Nilai Tim/Chat Dinilai/Median Balas/Perlu Perhatian) + tabel (bar volume, Nilai `scoreTone`, Median Balas, Sparkline tren, badge perlu perhatian) |
 | `…/performance/agents/[botId]` | `AgentClient` | Drilldown: 3 sorotan + 5 kartu KPI (label sederhana) + Sparkline tren tiap KPI + distribusi waktu balas (`RtBars`) + daftar percakapan dinilai (→ chat) |
 | `…/performance/reply-report` | `ReplyReportClient` | Laporan balas: KPI + tren harian (StackedBar) + per-bot (nama) + balasan terlama. Filter `AgentFilter` (per-bot) + `TimeRangeFilter` |
 | `…/performance/funnel` | `FunnelClient` | **Funnel**: corong 4 tahap (Chat Masuk→Ngobrol Aktif→Dapat Penawaran→Jadi Order) + "tahap paling bocor" + donut Hasil Percakapan (outcome) + tombol admin "Hitung sekarang" (re-score). Tren harian compliance kini di Laporan Balasan |
-| `…/performance/transcripts` | `TranscriptScoreClient` | **Transkrip Ter-skor** master-detail: daftar (filter periode/bot/outcome/flagged/cari + paginasi) + detail (panel skor 4 KPI+composite+reasoning, "Skor ulang", "Koreksi" admin) + transkrip chat read-only. `?c=` shareable |
+| `…/performance/transcripts` | `TranscriptScoreClient` | **Transkrip Ter-skor** master-detail: daftar (filter periode/bot/outcome/flagged/cari + paginasi) + detail (panel skor 4 KPI+composite+reasoning, "Skor ulang", "Koreksi" admin) + transkrip chat read-only. Toolbar admin: "Prompt" (buka `ScoringPromptDialog` — editor prompt penilaian per-role) + "Nilai semua" (batch `POST /api/scoring/cron`, mirror tombol Funnel). `?c=` shareable |
 | `/dashboard/accounts` | `AccountsClient` | CRUD user RBAC (admin) |
-| `/dashboard/settings` | `SettingsClient` | Access control + knowledge base (admin) |
-| `/dashboard/profile` | `ProfileClient` | Edit nama + ganti password |
+| `/dashboard/settings` | `SettingsClient` | **Hanya daftar blokir/blacklist** (admin). Knowledge base & editor prompt penilaian DIHAPUS dari sini (2026-06-19): prompt pindah ke dialog di Transkrip; UI knowledge dilepas (backend `/api/knowledge` tetap ada) |
+| `/dashboard/profile` | `ProfileClient` | Edit nama + ganti password + kartu **Integrasi CRM** (set/hapus CRM API key, terenkripsi) |
 
 Hub Performa dinavigasi via `perf/perf-tabs.tsx` (tab bar). Filter waktu/agent/jam-kerja
 di `perf/filters.tsx` — **query-param driven** (shareable). Chart pakai `charts.tsx`
 (Stat/Histogram/StackedBar/EmptyState — div primitif Tailwind-safe, tanpa lib chart).
 
 ## Sidebar (`sidebar.tsx`) — 3 grup
-- **MONITORING**: Dashboard, Performa · **OPERASI**: Bot, Percakapan · **SISTEM**: Akun, Pengaturan (admin)
-- Active via `usePathname` (`startsWith`). `canSee(link,isAdmin,allowedPages)` sembunyikan link (kosong = semua). Footer: profil + Keluar.
+- **MONITORING**: Dashboard, Performa · **OPERASI**: Bot, Percakapan, Export Call · **SISTEM**: Akun, Pengaturan (admin)
+- **Footer**: kartu `StatusBotCard` (bot aktif/total, fetch `/api/bots` tiap 30s) + `UserMenu`
+  (popover ke atas: identitas, chip CRM Key `hasCrmApiKey`, Profil Saya, Logout). Lihat ADR 009.
+- Active via `usePathname` (`startsWith`). `canSee(link,isAdmin,allPagesAccess,allowedPages)` sembunyikan link (`allPagesAccess=true` → semua; selain itu cek `allowedPages`). Footer: profil + Keluar.
 
 ## Lokasi inti
 - `src/app/dashboard/layout.tsx` — server, fetch session sekali, render `DashboardShell`.
@@ -75,8 +78,9 @@ di `perf/filters.tsx` — **query-param driven** (shareable). Chart pakai `chart
 - `ROLE_LABELS`/`STATUS_LABELS` harus sinkron dengan enum Prisma.
 - Komponen yang pakai hook/handler = `"use client"`. `page.tsx` dashboard tetap
   server component (hanya fetch + render client).
-- Nav/izin halaman kini dievaluasi di `layout.tsx` + `sidebar.tsx` (fail-open sama
-  seperti dulu). Page server component **tetap** panggil `requirePageAccess` sebagai
-  guard sebenarnya — sidebar hanya menyembunyikan link.
+- Nav/izin halaman kini dievaluasi di `layout.tsx` + `sidebar.tsx` via flag
+  `allPagesAccess` (BUKAN lagi fail-open "kosong=semua" — lihat `rbac.md`). Page server
+  component **tetap** panggil `requirePageAccess` sebagai guard sebenarnya — sidebar
+  hanya menyembunyikan link.
 - Chat (`chat-client.tsx`) pakai `h-full` (bukan `h-screen`) karena tinggi disuplai
   shell. Modal (qr/settings/edit-user) tetap `fixed inset-0` overlay.

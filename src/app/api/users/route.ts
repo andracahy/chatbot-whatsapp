@@ -11,6 +11,7 @@ const createSchema = z.object({
   role: z.enum(["ADMIN", "OPERATOR"]).default("OPERATOR"),
   allBotsAccess: z.boolean().default(false),
   allowedBots: z.array(z.string()).default([]),
+  allPagesAccess: z.boolean().default(true),
   allowedPages: z.array(z.string()).default([]),
 });
 
@@ -23,6 +24,7 @@ const safeSelect = {
   isActive: true,
   allBotsAccess: true,
   allowedBots: true,
+  allPagesAccess: true,
   allowedPages: true,
   lastLoginAt: true,
   createdAt: true,

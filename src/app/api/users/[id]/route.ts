@@ -5,12 +5,14 @@ import { getAdminUser, forbidden } from "@/lib/session";
 import { hashPassword } from "@/lib/auth";
 
 const patchSchema = z.object({
+  username: z.string().min(3).max(40).optional(),
   displayName: z.string().max(60).nullable().optional(),
   password: z.string().min(6).max(100).optional(),
   role: z.enum(["ADMIN", "OPERATOR"]).optional(),
   isActive: z.boolean().optional(),
   allBotsAccess: z.boolean().optional(),
   allowedBots: z.array(z.string()).optional(),
+  allPagesAccess: z.boolean().optional(),
   allowedPages: z.array(z.string()).optional(),
 });
 
@@ -22,6 +24,7 @@ const safeSelect = {
   isActive: true,
   allBotsAccess: true,
   allowedBots: true,
+  allPagesAccess: true,
   allowedPages: true,
   lastLoginAt: true,
   createdAt: true,
@@ -45,6 +48,19 @@ export async function PATCH(
       { error: "Tidak bisa mengubah role/status akun sendiri" },
       { status: 400 },
     );
+  }
+
+  // Username unik: tolak jika sudah dipakai user lain.
+  if (parsed.data.username) {
+    const taken = await prisma.user.findUnique({
+      where: { username: parsed.data.username },
+    });
+    if (taken && taken.id !== id) {
+      return NextResponse.json(
+        { error: "Username sudah dipakai" },
+        { status: 409 },
+      );
+    }
   }
 
   const { password, ...rest } = parsed.data;

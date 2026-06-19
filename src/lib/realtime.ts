@@ -28,6 +28,14 @@ export function getIo(): SocketIOServer | undefined {
   return g.io;
 }
 
+// Siarkan pesan yang BERUBAH (edit/revoke) ke dashboard. Dipakai dari API route
+// (operator edit/hapus) maupun custom server (echo edit/revoke dari customer).
+export function emitMessageUpdate(botId: string, message: MessageView): void {
+  const io = g.io;
+  if (!io) return;
+  io.to("admin").to(`bot:${botId}`).emit("message:update", { message });
+}
+
 // Room per-bot: admin masuk room "admin" (semua bot), operator masuk
 // "bot:{botId}" untuk tiap bot yang diizinkan. Emit ke keduanya agar
 // admin dan operator yang tepat sama-sama menerima event.

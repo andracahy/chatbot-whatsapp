@@ -200,25 +200,29 @@ export function BotSettingsModal({ bot, onClose, onSaved }: Props) {
               label="Aktifkan auto-reply AI"
               hint="Bot membalas pesan masuk otomatis"
             />
-            <div className="space-y-1.5">
-              <label className="label">Model (opsional)</label>
-              <input
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder="default dari env"
-                className="input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="label">System Prompt</label>
-              <textarea
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                rows={3}
-                placeholder="Persona & instruksi bot…"
-                className="input resize-none"
-              />
-            </div>
+            {!["SALES", "SUPPORT", "ADMIN"].includes(role) && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="label">Model (opsional)</label>
+                  <input
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="default dari env"
+                    className="input"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="label">System Prompt</label>
+                  <textarea
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                    rows={3}
+                    placeholder="Persona & instruksi bot…"
+                    className="input resize-none"
+                  />
+                </div>
+              </>
+            )}
             <div className="space-y-1.5">
               <label className="flex items-center justify-between label">
                 <span>Temperature</span>

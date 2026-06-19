@@ -1,6 +1,7 @@
 import type { WASocket, AnyMessageContent } from "@whiskeysockets/baileys";
 import { prisma } from "@/lib/db";
 import { avatarStale, refreshAvatar } from "@/lib/baileys/avatar";
+import { markOperatorSent } from "@/lib/baileys/operator-origin";
 
 /** Kirim pesan teks (balas manual dari dashboard). */
 export async function sendText(
@@ -11,7 +12,8 @@ export async function sendText(
 ): Promise<void> {
   const sock = sockets.get(botId);
   if (!sock) throw new Error("Bot tidak online");
-  await sock.sendMessage(toJid, { text });
+  const sent = await sock.sendMessage(toJid, { text });
+  markOperatorSent(sent?.key?.id); // operator → tandai untuk kolom Takeover
 }
 
 /** Kirim media manual dari dashboard. Echo balik via upsert -> tercatat. */
@@ -43,7 +45,8 @@ export async function sendMedia(
   } else {
     content = { document: buffer, mimetype: mime, fileName, caption: cap };
   }
-  await sock.sendMessage(toJid, content);
+  const sent = await sock.sendMessage(toJid, content);
+  markOperatorSent(sent?.key?.id); // operator → tandai untuk kolom Takeover
 }
 
 /** Tandai pesan terakhir customer sebagai dibaca. Best-effort. */

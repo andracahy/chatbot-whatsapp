@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/dashboard/performance/leaderboard", label: "Peringkat", match: ["/dashboard/performance/leaderboard", "/dashboard/performance/agents"] },
-  { href: "/dashboard/performance/reply-report", label: "Laporan Balasan", match: ["/dashboard/performance/reply-report"] },
   { href: "/dashboard/performance/funnel", label: "Funnel", match: ["/dashboard/performance/funnel"] },
   { href: "/dashboard/performance/transcripts", label: "Transkrip", match: ["/dashboard/performance/transcripts"] },
+  { href: "/dashboard/performance/reply-report", label: "Laporan Balasan", match: ["/dashboard/performance/reply-report"] },
 ];
 
 export function PerfTabs() {

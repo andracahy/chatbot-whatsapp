@@ -17,7 +17,8 @@
 | `isActive` | bool | false = sesi ditolak langsung |
 | `allBotsAccess` | bool | operator boleh akses semua bot (tanpa filter) |
 | `allowedBots` | `String[]` | whitelist botId bila `allBotsAccess=false` |
-| `allowedPages` | `String[]` | whitelist slug halaman; kosong = semua |
+| `allPagesAccess` | bool | operator boleh akses semua halaman (default `true`) |
+| `allowedPages` | `String[]` | whitelist slug halaman bila `allPagesAccess=false` |
 
 ## Interface Publik (`session.ts`)
 | Export | Tipe | Dipakai oleh |
@@ -36,8 +37,13 @@
 - **`allBotsAccess` vs `allowedBots`**: operator biasa di-filter lewat `botIdFilterFor`
   (return `{ in: [...] }`); admin/`allBotsAccess` return `undefined` (tanpa filter
   Prisma → semua data).
-- **`allowedPages` kosong = fail-open**: operator baru tanpa konfigurasi bisa akses
-  semua halaman. Sengaja — lebih baik akses lebar dulu daripada lockout saat setup.
+- **`allPagesAccess` menggantikan fail-open "kosong=semua"** (sejak 2026-06-19):
+  `canAccessPage` & sidebar `canSee` pakai flag `allPagesAccess` (mirror `allBotsAccess`).
+  `allPagesAccess=true` → semua halaman; `false` → hanya `allowedPages` (OFF tanpa pilih
+  apa pun = tidak ada akses, BUKAN lagi semua). Default kolom `true`; migrasi
+  `20260619000000_all_pages_access` set `false` untuk operator yang sudah punya
+  `allowedPages` agar batasan lama tetap. UI: switch "Akses semua halaman" di
+  `accounts-client` (pola sama dgn switch bot).
 - **`isActive` guard di `getSessionUser`**: user dinonaktifkan admin → sesi langsung
   ditolak meski token JWT masih valid. Tidak perlu blacklist token.
 - **Admin tak bisa dihapus diri sendiri** (`DELETE /users/[id]` tolak bila

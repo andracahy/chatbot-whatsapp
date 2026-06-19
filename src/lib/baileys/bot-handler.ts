@@ -2,8 +2,9 @@ import type { WASocket, WAMessage, Contact } from "@whiskeysockets/baileys";
 import { jidNormalizedUser } from "@whiskeysockets/baileys";
 import pino from "pino";
 import { prisma } from "@/lib/db";
-import { persistMessage } from "@/lib/baileys/message-store";
+import { persistMessage, applyMessageUpdate } from "@/lib/baileys/message-store";
 import type { PersistedMessage } from "@/lib/baileys/message-store";
+import { emitMessageUpdate } from "@/lib/realtime";
 import { generateAutoReply } from "@/lib/ai/auto-reply";
 import { upgradeConversationName } from "@/lib/baileys/display-name";
 import { refreshAvatar } from "@/lib/baileys/avatar";
@@ -50,6 +51,24 @@ export function registerMessageHandlers(
         }
       } catch (err) {
         logger.error({ err, botId }, "gagal proses pesan live");
+      }
+    }
+  });
+
+  // Edit/revoke dari device lain (mis. customer tarik pesannya) → cermin ke DB
+  // + siarkan ke dashboard. Datang via messages.update (protocolMessage WA).
+  sock.ev.on("messages.update", async (updates) => {
+    for (const u of updates) {
+      try {
+        const res = await applyMessageUpdate({
+          botId,
+          key: u.key,
+          update: u.update,
+          sock,
+        });
+        if (res) emitMessageUpdate(botId, toMessageView(res.message));
+      } catch (err) {
+        logger.error({ err, botId }, "gagal proses update pesan");
       }
     }
   });

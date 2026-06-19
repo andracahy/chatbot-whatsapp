@@ -57,9 +57,12 @@ export function toConversationView(
     lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
     lastMessageText: c.lastMessageText,
     lastMessageSender: c.lastMessageSender,
-    // Selalu tunjuk endpoint (fetch on-demand bila belum ada). `v` = cache-bust
-    // saat foto diperbarui. img onError → fallback inisial/ikon di UI.
-    avatarUrl: `/api/conversations/${c.id}/avatar?v=${c.avatarUpdatedAt?.getTime() ?? 0}`,
+    // Hanya tunjuk endpoint bila foto SUDAH ter-cache. Tanpa cache → null →
+    // UI langsung pakai inisial/ikon (hindari badai request on-demand yang
+    // menggantung saat bot tak tersambung → img rusak). `v` = cache-bust.
+    avatarUrl: c.avatarPath
+      ? `/api/conversations/${c.id}/avatar?v=${c.avatarUpdatedAt?.getTime() ?? 0}`
+      : null,
     takenOver: c.takenOver,
     blocked: blockScope !== null,
     blockScope,

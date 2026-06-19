@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSessionUserId, unauthorized } from "@/lib/session";
 import { getBotManager } from "@/lib/baileys/bot-manager";
+import { emitMessageUpdate } from "@/lib/realtime";
+import { toMessageView } from "@/lib/types";
 
 const editSchema = z.object({ text: z.string().min(1).max(4096) });
 
@@ -48,10 +50,11 @@ export async function PATCH(
       { status: 502 },
     );
   }
-  await prisma.message.update({
+  const updated = await prisma.message.update({
     where: { id: msgId },
     data: { text: parsed.data.text, editedAt: new Date() },
   });
+  emitMessageUpdate(msg.conversation.botId, toMessageView(updated));
   return NextResponse.json({ ok: true });
 }
 
@@ -82,9 +85,10 @@ export async function DELETE(
       { status: 502 },
     );
   }
-  await prisma.message.update({
+  const updated = await prisma.message.update({
     where: { id: msgId },
     data: { revoked: true, text: null },
   });
+  emitMessageUpdate(msg.conversation.botId, toMessageView(updated));
   return NextResponse.json({ ok: true });
 }
