@@ -19,8 +19,10 @@ export function buildOrderResponse(opts: {
   notFound: string[];
   cartContents: CartContents;
   cartLink: string | null;
+  alternatives?: SalesProduct[];
 }): string[] {
   const { customer, available, outOfStock, notFound, cartContents, cartLink } = opts;
+  const alternatives = opts.alternatives ?? [];
   const lines: string[] = [];
 
   if (available.length > 0) {
@@ -59,6 +61,22 @@ export function buildOrderResponse(opts: {
 
   if (cartLink) {
     messages.push(`🔗 *Link checkout:*\n${cartLink}\n\nSilakan selesaikan pembayaran melalui link di atas.`);
+  }
+
+  // Alternatif untuk produk yang stoknya tidak mencukupi — bernomor agar bisa
+  // dipesan via "pesan nomor [angka]". Numbering = index dalam array ini.
+  if (alternatives.length > 0) {
+    const altLines = ["🔄 *Alternatif yang tersedia:*\n"];
+    alternatives.forEach((p, i) => {
+      const stokIcon = p.stock > 0 ? "✅" : "❌";
+      altLines.push(
+        `*${i + 1}.* ${p.name}\n` +
+        `   💰 ${fmtRupiah(p.price)}  ${stokIcon} ${p.readyLabel}\n` +
+        `   SKU: \`${p.sku}\``,
+      );
+    });
+    altLines.push(`\nKetik *"pesan nomor [angka]"* untuk memesan alternatif.`);
+    messages.push(altLines.join("\n"));
   }
 
   if (messages.length === 0) {

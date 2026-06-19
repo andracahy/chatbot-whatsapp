@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./env-init"; // WAJIB paling atas: muat env sebelum modul lain baca process.env
 import { createServer } from "node:http";
 import next from "next";
 import { Server as SocketIOServer } from "socket.io";

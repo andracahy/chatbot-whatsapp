@@ -6,29 +6,60 @@ import { buildHistory } from "@/lib/ai/memory";
 import { getAiService } from "@/lib/ai/ai-service";
 import type { AutoReplyInput } from "@/lib/ai/auto-reply";
 import type { BotWithAiConfig } from "@/lib/ai/auto-reply-gates";
+import type { ResolvedAiConfig } from "@/lib/ai/types";
 import { findCustomerByPhone, registerCustomer } from "@/lib/sales/customer";
-import { searchProducts, lookupBySKU, categorizeOrderItems } from "@/lib/sales/product";
+import {
+  searchProducts,
+  lookupBySKU,
+  categorizeOrderItems,
+  fetchAlternatives,
+  hasProductSpecs,
+} from "@/lib/sales/product";
 import { addToCart, getCartLink, getCartContents } from "@/lib/sales/cart";
 import { extractContextIndices, getProductsFromContext } from "@/lib/sales/context-order";
 import { extractSKU } from "@/lib/sales/sku-extractor";
 import { saveRecommendations } from "@/lib/sales/recommendation";
 import { buildOrderResponse, buildDiscoveryResponse } from "@/lib/sales/response";
-import type { RegistrationState } from "@/lib/sales/types";
+import type {
+  AlvamitraCustomer,
+  CartContents,
+  OrderItem,
+  ProductRecommendation,
+  RegistrationState,
+  SalesProduct,
+} from "@/lib/sales/types";
 
 const logger = pino({ level: "error" });
+
+// Model penjawab intent INFO (knowledge built-in di OpenWebUI).
+const INFO_MODEL = process.env.AI_INFO_MODEL ?? "info";
+// Nomor WA tim support untuk pertanyaan servis/RMA/case.
+const SERVICE_CONTACT = "628881894950";
 
 // ── Intent detection (rule-based) ─────────────────────────────────────────
 
 const ORDER_WORDS = /\b(pesan|order|beli|tambah\s+ke\s+keranjang|checkout)\b/i;
 const DISCOVER_WORDS = /\b(cari|ada\s+(?:ga|gak|tidak|nggak)?|rekomendasikan?|recommend|mau\s+(?:yang|kamera)|cariin|carikan|kasih\s+rekomendasi)\b/i;
 const CONTEXT_SKU = /\b(pesan|order|beli)\s+(no(mor)?\.?\s*)?(\d)/i;
+// Servis / RMA / status case after-sales.
+const SERVICE_WORDS = /\b(rma|retur|return|servis|service|perbaikan|klaim|barang\s+rusak|rusak|status\s+(servis|service|barang|case|order)|case)\b/i;
+// Info umum toko.
+const INFO_WORDS = /\b(jam\s+(buka|operasional|kerja)|alamat|lokasi|pembayaran|transfer|pengiriman|ongkir|garansi|kontak|nomor\s+(telepon|hp|wa))\b/i;
+// Indikasi SKU eksplisit (mis. "DS-2CD...").
+const HAS_SKU = /\b[A-Z]{2,4}-[A-Z0-9]/i;
 
-type SalesIntent = "ORDER" | "DISCOVER" | "INQUIRY";
+type SalesIntent = "ORDER" | "DISCOVER" | "SERVICE" | "INFO" | "INQUIRY";
 
 function detectIntent(text: string): SalesIntent {
   if (CONTEXT_SKU.test(text)) return "ORDER";
-  if (ORDER_WORDS.test(text)) return "ORDER";
-  if (DISCOVER_WORDS.test(text)) return "DISCOVER";
+  if (ORDER_WORDS.test(text)) {
+    // "beli kamera 4mp" tanpa SKU eksplisit → arahkan ke discovery.
+    if (!HAS_SKU.test(text) && hasProductSpecs(text)) return "DISCOVER";
+    return "ORDER";
+  }
+  if (SERVICE_WORDS.test(text)) return "SERVICE";
+  if (INFO_WORDS.test(text)) return "INFO";
+  if (DISCOVER_WORDS.test(text) || hasProductSpecs(text)) return "DISCOVER";
   return "INQUIRY";
 }
 
@@ -110,26 +141,32 @@ async function handleRegistration(
 async function handleOrder(
   conversationId: string,
   text: string,
-  customer: import("@/lib/sales/types").AlvamitraCustomer,
-  config: import("@/lib/ai/types").ResolvedAiConfig,
-): Promise<string[]> {
+  customer: AlvamitraCustomer,
+  config: ResolvedAiConfig,
+): Promise<{ messages: string[]; recommendations: ProductRecommendation[] }> {
   // Cek dulu apakah ini context order ("pesan nomor 2")
   const contextResult = extractContextIndices(text);
-  let items: import("@/lib/sales/types").OrderItem[] = [];
+  let items: OrderItem[] = [];
 
   if (contextResult) {
     items = await getProductsFromContext(conversationId, contextResult.indices, contextResult.quantities);
     if (items.length === 0) {
-      return ["Maaf, tidak menemukan rekomendasi produk sebelumnya. Coba ketik nama atau SKU produk yang ingin dipesan."];
+      return {
+        messages: ["Maaf, tidak menemukan rekomendasi produk sebelumnya. Coba ketik nama atau SKU produk yang ingin dipesan."],
+        recommendations: [],
+      };
     }
   } else {
     items = await extractSKU(text, config);
     if (items.length === 0) {
-      return [
-        "Untuk memesan, silakan sebutkan kode SKU produk. Contoh:\n" +
-        "_DS-2CD1023G0-I 2 unit_\n\n" +
-        "Atau cari produk dulu dengan mendeskripsikan yang Anda butuhkan.",
-      ];
+      return {
+        messages: [
+          "Untuk memesan, silakan sebutkan kode SKU produk. Contoh:\n" +
+          "_DS-2CD1023G0-I 2 unit_\n\n" +
+          "Atau cari produk dulu dengan mendeskripsikan yang Anda butuhkan.",
+        ],
+        recommendations: [],
+      };
     }
   }
 
@@ -137,7 +174,7 @@ async function handleOrder(
   const products = await lookupBySKU(skus, customer);
   const { available, outOfStock, notFound } = categorizeOrderItems(items, products);
 
-  let cartContents = { items: [], total: 0 } as import("@/lib/sales/types").CartContents;
+  let cartContents: CartContents = { items: [], total: 0 };
   let cartLink: string | null = null;
 
   if (available.length > 0) {
@@ -149,21 +186,87 @@ async function handleOrder(
     cartLink = getCartLink(customer);
   }
 
-  return buildOrderResponse({ customer, available, outOfStock, notFound, cartContents, cartLink });
+  // Alternatif untuk produk yang stoknya tidak mencukupi (#4)
+  let alternatives: SalesProduct[] = [];
+  if (outOfStock.length > 0) {
+    const seen = new Set<string>();
+    const lists = await Promise.all(
+      outOfStock.map(({ product }) => fetchAlternatives(customer, product.id, 3)),
+    );
+    for (const list of lists) {
+      for (const alt of list) {
+        if (alt.id && !seen.has(alt.id)) {
+          seen.add(alt.id);
+          alternatives.push(alt);
+        }
+      }
+    }
+    alternatives = alternatives.slice(0, 3);
+  }
+
+  const messages = buildOrderResponse({
+    customer,
+    available,
+    outOfStock,
+    notFound,
+    cartContents,
+    cartLink,
+    alternatives,
+  });
+
+  // Alternatif bernomor → simpan agar bisa dipesan via "pesan nomor X".
+  const recommendations: ProductRecommendation[] = alternatives.map((p, i) => ({
+    index: i + 1,
+    id: p.id,
+    sku: p.sku,
+    name: p.name,
+    price: p.price,
+    stock: p.stock,
+    readyLabel: p.readyLabel,
+  }));
+
+  return { messages, recommendations };
 }
 
 // ── Discovery flow ─────────────────────────────────────────────────────────
 
 async function handleDiscover(
-  conversationId: string,
   text: string,
-): Promise<{ messages: string[]; recommendationMessageId?: string }> {
-  const products = await searchProducts({ keyword: text, limit: 5 });
-  const { messages, recommendations } = buildDiscoveryResponse(products);
+  customer: AlvamitraCustomer,
+): Promise<{ messages: string[]; recommendations: ProductRecommendation[] }> {
+  const products = await searchProducts({ keyword: text, limit: 5, customer });
+  return buildDiscoveryResponse(products);
+}
 
-  // Simpan message outbound ke DB dulu (dilakukan di caller), lalu update metadata.
-  // Return messages dan recommendations agar caller bisa simpan setelah insert.
-  return { messages, recommendationMessageId: undefined };
+// ── Service / RMA flow (#2) ──────────────────────────────────────────────────
+// Status case/servis tidak ditangani bot — arahkan ke tim support manusia.
+
+function handleService(): string[] {
+  return [
+    "Untuk pertanyaan terkait *servis, status RMA, atau case barang*, " +
+    "silakan hubungi tim support kami langsung:\n\n" +
+    `📞 ${SERVICE_CONTACT}\n` +
+    `https://wa.me/${SERVICE_CONTACT}\n\n` +
+    "Tim kami akan membantu mengecek status barang servis/case Anda.",
+  ];
+}
+
+// ── Info flow (#3) ───────────────────────────────────────────────────────────
+// Dijawab model INFO (knowledge built-in), provider sama dengan bot.
+
+async function handleInfo(
+  conversation: AutoReplyInput["conversation"],
+  message: AutoReplyInput["message"],
+  config: ResolvedAiConfig,
+): Promise<string[]> {
+  const history = await buildHistory(conversation.id, message.id, conversation.memoryResetAt);
+  const result = await getAiService().generateReply({
+    config: { ...config, model: INFO_MODEL, systemPrompt: "" },
+    history,
+    incomingText: message.text!.trim(),
+  });
+  const reply = result.content?.trim();
+  return reply ? [reply] : [];
 }
 
 // ── Inquiry flow (AI biasa dengan context customer) ──────────────────────
@@ -171,8 +274,8 @@ async function handleDiscover(
 async function handleInquiry(
   conversation: AutoReplyInput["conversation"],
   message: AutoReplyInput["message"],
-  customer: import("@/lib/sales/types").AlvamitraCustomer,
-  config: import("@/lib/ai/types").ResolvedAiConfig,
+  customer: AlvamitraCustomer,
+  config: ResolvedAiConfig,
 ): Promise<string[]> {
   const history = await buildHistory(conversation.id, message.id, conversation.memoryResetAt);
   const systemPrompt =
@@ -185,6 +288,26 @@ async function handleInquiry(
   });
   const reply = result.content?.trim();
   return reply ? [reply] : [];
+}
+
+// ── Recommendation persistence ──────────────────────────────────────────────
+// Lampirkan rekomendasi ke message OUTBOUND terbaru agar "pesan nomor X" bisa
+// dirujuk. Non-fatal: kegagalan tidak mengganggu balasan.
+
+async function persistRecommendations(
+  conversationId: string,
+  recommendations: ProductRecommendation[],
+): Promise<void> {
+  if (recommendations.length === 0) return;
+  try {
+    const lastMsg = await prisma.message.findFirst({
+      where: { conversationId, direction: "OUTBOUND" },
+      orderBy: { timestamp: "desc" },
+    });
+    if (lastMsg) await saveRecommendations(lastMsg.id, recommendations);
+  } catch {
+    // non-fatal
+  }
 }
 
 // ── Main entry ─────────────────────────────────────────────────────────────
@@ -220,30 +343,18 @@ export async function generateSalesReply(
     // Customer terdaftar — routing by intent
     const intent = detectIntent(text);
 
+    if (intent === "SERVICE") return handleService();
+    if (intent === "INFO") return handleInfo(conversation, message, config);
+
     if (intent === "ORDER") {
-      return handleOrder(conversation.id, text, customer, config);
+      const { messages, recommendations } = await handleOrder(conversation.id, text, customer, config);
+      void persistRecommendations(conversation.id, recommendations);
+      return messages;
     }
 
     if (intent === "DISCOVER") {
-      const { messages, recommendations } = buildDiscoveryResponse(
-        await searchProducts({ keyword: text, limit: 5 }),
-      );
-      // Simpan rekomendasi ke message terakhir (outbound) secara async —
-      // message outbound akan ada setelah caller kirim pesan ini.
-      // Kita tidak bisa dapat messageId di sini sebelum dikirim, jadi simpan
-      // via event terpisah. Untuk sekarang, cukup kembalikan messages.
-      void (async () => {
-        try {
-          if (recommendations.length === 0) return;
-          const lastMsg = await prisma.message.findFirst({
-            where: { conversationId: conversation.id, direction: "OUTBOUND" },
-            orderBy: { timestamp: "desc" },
-          });
-          if (lastMsg) await saveRecommendations(lastMsg.id, recommendations);
-        } catch {
-          // non-fatal
-        }
-      })();
+      const { messages, recommendations } = await handleDiscover(text, customer);
+      void persistRecommendations(conversation.id, recommendations);
       return messages;
     }
 

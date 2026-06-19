@@ -1,0 +1,2 @@
+# Skrip shell WAJIB LF — dijalankan di NAS Synology (Linux). CRLF merusak shebang.
+*.sh text eol=lf

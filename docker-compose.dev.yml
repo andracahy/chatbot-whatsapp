@@ -1,6 +1,13 @@
-# Dev: HANYA Postgres. App dijalankan lokal via `npm run dev` (hot reload).
-# Port 5433 di host (5432 dipakai container lain di mesin ini).
-# Pakai:  docker compose -f docker-compose.dev.yml up -d
+# STAGING / DEV.
+#
+# Dua mode pakai:
+#   1) Postgres saja (untuk `npm run dev` hot-reload lokal — app jalan di host):
+#        docker compose -f docker-compose.dev.yml up -d
+#      → `npm run dev` membaca .env.local (staging) via env-init.ts.
+#
+#   2) Full stack STAGING di container (app + postgres):
+#        docker compose -f docker-compose.dev.yml --profile app up -d --build
+#      → app pakai env_file [.env, .env.local] → nilai STAGING menang.
 #
 # `name` WAJIB eksplisit: tanpa ini compose memakai nama folder sebagai project
 # dan bisa menghancurkan container project lain yang kebetulan satu nama project.
@@ -25,5 +32,29 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # App STAGING — hanya start dengan `--profile app` (default `up` = postgres saja,
+  # supaya tidak bentrok dengan `npm run dev` di host pada port 8080).
+  app:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # .env (production) sebagai dasar, lalu .env.local (STAGING) MENANG.
+    env_file:
+      - .env
+      - .env.local
+    # Override khusus container (menang atas env_file): DATABASE_URL → service postgres.
+    environment:
+      DATABASE_URL: postgresql://wabot:wabot@postgres:5432/wabot?schema=public
+      PORT: 8080
+      MEDIA_DIR: /app/data/media
+    volumes:
+      - media:/app/data/media
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
 volumes:
   wabot_pgdata:
+  media:

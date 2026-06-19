@@ -1,7 +1,9 @@
-# Synology Container Manager / Docker. Variabel diambil dari .env (substitusi
-# otomatis docker compose). Portable langsung ke Cloudways/VPS.
+# PRODUCTION — full stack (Postgres + app). Env diambil dari `.env`.
+# Jalankan:  docker compose up -d --build
 #
 # `name` eksplisit agar project terisolasi (jangan andalkan nama folder).
+# Catatan: `.env` & `.env.*` di-exclude .dockerignore → image bersih; env murni
+# di-inject docker via env_file/environment (env-init.ts no-op kalau file absen).
 name: wabot
 
 services:
@@ -25,17 +27,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Semua variabel PRODUCTION dari .env (CRM, sales, AI, auth, dll).
+    env_file:
+      - .env
+    # Override khusus container (menang atas env_file):
+    # - DATABASE_URL menunjuk service `postgres`, bukan localhost:5433.
+    # - NODE_ENV production (di .env nilainya development utk dev lokal).
     environment:
       DATABASE_URL: postgresql://wabot:wabot@postgres:5432/wabot?schema=public
       NODE_ENV: production
       PORT: 8080
-      ADMIN_USERNAME: ${ADMIN_USERNAME}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      AUTH_SECRET: ${AUTH_SECRET}
-      AI_PROVIDER: ${AI_PROVIDER}
-      OPENWEBUI_BASE_URL: ${OPENWEBUI_BASE_URL}
-      OPENWEBUI_API_KEY: ${OPENWEBUI_API_KEY}
-      AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL}
       MEDIA_DIR: /app/data/media
     volumes:
       - media:/app/data/media

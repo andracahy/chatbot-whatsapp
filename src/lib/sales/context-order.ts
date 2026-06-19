@@ -1,6 +1,5 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import type { OrderItem, ProductRecommendation } from "@/lib/sales/types";
+import type { OrderItem } from "@/lib/sales/types";
+import { getLastRecommendations } from "@/lib/sales/recommendation";
 
 // Pola konteks: "pesan nomor 2", "no 1 dan 3", "nomor 2 sebanyak 5 pcs"
 const CONTEXT_TRIGGER =
@@ -57,19 +56,7 @@ export async function getProductsFromContext(
   indices: number[],
   quantities: Map<number, number>,
 ): Promise<OrderItem[]> {
-  // Cari message terakhir yang punya metadata.productRecommendations
-  const msg = await prisma.message.findFirst({
-    where: {
-      conversationId,
-      metadata: { not: Prisma.AnyNull },
-    },
-    orderBy: { timestamp: "desc" },
-  });
-
-  if (!msg?.metadata) return [];
-
-  const meta = msg.metadata as { productRecommendations?: ProductRecommendation[] };
-  const recs = meta.productRecommendations ?? [];
+  const recs = await getLastRecommendations(conversationId);
   if (recs.length === 0) return [];
 
   const result: OrderItem[] = [];

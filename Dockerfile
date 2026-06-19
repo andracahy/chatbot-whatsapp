@@ -5,13 +5,15 @@ FROM node:22-alpine
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Install deps (cache layer)
+# Install deps (cache layer). prisma/ disalin DULU karena package.json punya
+# postinstall `prisma generate` yang butuh schema saat `npm ci`.
 COPY package*.json ./
+COPY prisma ./prisma
 RUN npm ci
 
-# Copy source & generate prisma client + build Next
+# Copy sisa source + build Next (prisma client sudah ter-generate via postinstall).
 COPY . .
-RUN npx prisma generate && npm run build
+RUN npm run build
 
 EXPOSE 8080
 

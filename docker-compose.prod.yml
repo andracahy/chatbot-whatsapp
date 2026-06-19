@@ -1,0 +1,93 @@
+################################################################################
+# chatbot-whatsapp — PRODUCTION (Synology NAS 192.168.1.11)
+#
+# Prinsip: BUILD DI LAPTOP, JALANKAN DI NAS (NAS tidak meng-compile apa pun —
+# itu yang dulu bikin NAS hang). Alur:
+#   [Laptop] deploy/build-export.ps1  → docker save → Z:\chatbot-whatsapp\deploy\images
+#   [NAS]    deploy/deploy.sh          → docker load → up -d (nol build)
+#
+# Akses setelah up:  http://192.168.1.11:2501
+#   (port 2501 dipilih karena 1501 dipakai project lama)
+#
+# Catatan:
+#   - Image `wabot-app:latest` hasil pre-build laptop. `build:` hanya dipakai
+#     saat build di laptop; NAS pakai image yang sudah di-load.
+#   - Postgres TIDAK expose ke host (internal saja) — aman.
+#   - Volume `pgdata` & `media` dikelola Docker (persist di /volume1/@docker/volumes).
+#   - Migrate + seed admin idempotent jalan otomatis saat container start (lihat CMD Dockerfile).
+################################################################################
+
+name: wabot
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wabot-postgres-prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wabot
+      POSTGRES_PASSWORD: wabot
+      POSTGRES_DB: wabot
+      TZ: Asia/Jakarta
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - wabot-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wabot -d wabot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  app:
+    image: wabot-app:latest
+    build: .
+    container_name: wabot-app-prod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Semua variabel PRODUCTION dari .env.
+    env_file:
+      - .env
+    # Override khusus container (menang atas env_file):
+    environment:
+      DATABASE_URL: postgresql://wabot:wabot@postgres:5432/wabot?schema=public
+      NODE_ENV: production
+      PORT: 8080
+      MEDIA_DIR: /app/data/media
+      TZ: Asia/Jakarta
+    ports:
+      # Host 2501 → container 8080. Ganti via APP_PORT di .env bila perlu.
+      - "${APP_PORT:-2501}:8080"
+    volumes:
+      - media:/app/data/media
+    networks:
+      - wabot-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+        reservations:
+          memory: 512M
+
+networks:
+  wabot-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+  media:
