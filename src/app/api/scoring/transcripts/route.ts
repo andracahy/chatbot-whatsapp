@@ -2,11 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, botFilterFor } from "@/lib/session";
 import { resolveRange } from "@/lib/perf-range";
-
-const KPI = ["helpfulness", "clarity", "politeness", "resolution"] as const;
-const FLAG_LABEL: Record<string, string> = {
-  helpfulness: "Membantu", clarity: "Kejelasan", politeness: "Kesopanan", resolution: "Tuntas",
-};
+import { KPI_DIMS, readStoredScore, kpiFlags } from "@/lib/scoring/schema";
 
 // Daftar percakapan ter-skor (filter + paginasi). Mode `unscored=1` → percakapan
 // DIRECT yang BELUM dinilai (untuk skor manual). RBAC botFilterFor.
@@ -34,12 +30,16 @@ export async function GET(req: Request) {
   const bots = await prisma.bot.findMany({ select: { id: true, name: true } });
   const nameOfBot = new Map(bots.map((b) => [b.id, b.name]));
 
-  // Mode "belum dinilai": percakapan DIRECT tanpa skor SCORED.
+  // Mode "belum dinilai": percakapan DIRECT tanpa skor SCORED. Filter via relasi
+  // di DB (tanpa memuat semua id ter-skor ke memori).
   if (unscored) {
-    const scored = await prisma.transcriptScore.findMany({ where: { status: "SCORED" }, select: { conversationId: true } });
-    const scoredIds = scored.map((s) => s.conversationId);
     const convs = await prisma.conversation.findMany({
-      where: { type: "DIRECT", lastMessageAt: { gte: since, lte: until }, id: { notIn: scoredIds }, ...botWhere },
+      where: {
+        type: "DIRECT",
+        lastMessageAt: { gte: since, lte: until },
+        OR: [{ transcriptScore: { is: null } }, { transcriptScore: { status: { not: "SCORED" } } }],
+        ...botWhere,
+      },
       orderBy: { lastMessageAt: "desc" },
       take: 500,
       select: { id: true, botId: true, name: true, remoteJid: true, lastMessageAt: true },
@@ -67,29 +67,24 @@ export async function GET(req: Request) {
   const convOf = new Map(convs.map((c) => [c.id, c]));
 
   const all = rows.map((r) => {
-    const s = r.scores as Record<string, unknown>;
+    const p = readStoredScore(r.scores);
     const kpis: Record<string, number> = {};
-    const flags: string[] = [];
-    for (const k of KPI) {
-      const v = Number(s[k]) || 0;
-      kpis[k] = v;
-      if (v > 0 && v < 3) flags.push(FLAG_LABEL[k]);
-    }
+    for (const k of KPI_DIMS) kpis[k] = p[k];
     const conv = convOf.get(r.conversationId);
     return {
       conversationId: r.conversationId, botId: r.botId,
       botName: nameOfBot.get(r.botId) ?? r.botId.slice(0, 8),
       name: conv?.name ?? null, remoteJid: conv?.remoteJid ?? "",
-      composite: Number(s.composite) || 0,
+      composite: p.composite,
       kpis,
-      outcome: typeof s.outcome === "string" ? s.outcome : "unknown",
-      summary: typeof s.summary === "string" ? s.summary : r.reasoning,
-      failureReason: typeof s.failureReason === "string" ? s.failureReason : null,
+      outcome: p.outcome,
+      summary: p.summary ?? r.reasoning,
+      failureReason: p.failureReason,
       status: r.status,
       scoredAt: r.scoredAt.toISOString(),
-      corrected: Boolean((s as { correctedBy?: string }).correctedBy),
+      corrected: Boolean(p.correctedBy),
       scored: true,
-      flags,
+      flags: kpiFlags(p),
     };
   });
 

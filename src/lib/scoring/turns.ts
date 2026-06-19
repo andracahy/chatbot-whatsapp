@@ -5,9 +5,13 @@
 const SEGMENT_GAP_MS = 30 * 60_000; // jeda >30 mnt = segmen baru
 const MAX_TURNS = 60;
 
+// "Agen" = balasan KELUAR yang dikirim operator manual (metadata.source="operator"),
+// dibedakan dari "Bot" (balasan AI). Penting agar penilaian & UI tahu siapa membalas.
+export type TurnWho = "User" | "Bot" | "Agen";
+
 export interface Turn {
   idx: number;
-  who: "User" | "Bot";
+  who: TurnWho;
   text: string;
   timestamp: string; // ISO
 }
@@ -16,14 +20,21 @@ interface Row {
   direction: string; // INBOUND | OUTBOUND
   text: string | null;
   timestamp: Date;
+  metadata?: unknown; // { source?: "operator" } bila balasan manual
+}
+
+function whoOf(m: Row): TurnWho {
+  if (m.direction !== "OUTBOUND") return "User";
+  const source = (m.metadata as { source?: string } | null | undefined)?.source;
+  return source === "operator" ? "Agen" : "Bot";
 }
 
 /** Ambil segmen percakapan TERAKHIR (pesan berteks) + nomori jadi turn. */
-export function selectSegmentTurns(rows: Row[]): { turns: Turn[]; seg: Row[] } {
+export function selectSegmentTurns(rows: Row[]): { turns: Turn[]; seg: Row[]; totalText: number } {
   const msgs = rows
     .filter((m) => m.text && m.text.trim().length > 0)
     .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-  if (msgs.length === 0) return { turns: [], seg: [] };
+  if (msgs.length === 0) return { turns: [], seg: [], totalText: 0 };
 
   let start = msgs.length - 1;
   for (let i = msgs.length - 1; i > 0; i--) {
@@ -33,11 +44,11 @@ export function selectSegmentTurns(rows: Row[]): { turns: Turn[]; seg: Row[] } {
   const seg = msgs.slice(start).slice(-MAX_TURNS);
   const turns = seg.map((m, idx) => ({
     idx,
-    who: (m.direction === "OUTBOUND" ? "Bot" : "User") as "User" | "Bot",
+    who: whoOf(m),
     text: m.text as string,
     timestamp: m.timestamp.toISOString(),
   }));
-  return { turns, seg };
+  return { turns, seg, totalText: msgs.length };
 }
 
 /** KPI waktu-respons deterministik (0..5) dari median jeda inbound→outbound. */

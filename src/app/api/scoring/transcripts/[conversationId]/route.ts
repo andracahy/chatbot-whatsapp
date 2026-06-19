@@ -26,11 +26,11 @@ export async function GET(
       where: { conversationId, text: { not: null } },
       orderBy: { timestamp: "asc" },
       take: 200,
-      select: { direction: true, text: true, timestamp: true },
+      select: { direction: true, text: true, timestamp: true, metadata: true },
     }),
   ]);
 
-  const { turns } = selectSegmentTurns(rows);
+  const { turns, totalText } = selectSegmentTurns(rows);
 
   return NextResponse.json({
     score: score
@@ -45,5 +45,7 @@ export async function GET(
       : null,
     conversation: toConversationView(conv),
     turns,
+    // Cakupan penilaian: berapa turn dinilai dari total pesan berteks (badge segmen).
+    segment: { scored: turns.length, total: totalText, partial: turns.length < totalText },
   });
 }

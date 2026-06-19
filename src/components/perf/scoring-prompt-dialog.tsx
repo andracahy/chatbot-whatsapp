@@ -10,6 +10,67 @@ const PROMPT_ROLES = [
   { value: "SALES_INTERNAL", label: "Sales Internal" },
 ];
 
+interface EvalData {
+  sampleSize: number;
+  compositeMae: number;
+  outcomeAgreement: number | null;
+  perDim: Record<string, { mae: number; bias: number }>;
+}
+
+// Panel akurasi AI: bandingkan skor AI vs koreksi manusia (ground truth). Membuat
+// kalibrasi rutin terlihat, bukan endpoint tersembunyi.
+function EvalPanel() {
+  const [data, setData] = useState<EvalData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/scoring/eval")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setData(d))
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <p className="text-[11px] text-faint">Memuat akurasi…</p>;
+  if (!data || data.sampleSize === 0)
+    return (
+      <p className="text-[11px] text-faint">
+        Belum ada data akurasi. Koreksi beberapa skor dulu untuk membandingkan AI vs manusia.
+      </p>
+    );
+
+  const maeTone = (m: number) => (m <= 0.5 ? "text-brand" : m <= 1 ? "text-warn" : "text-danger");
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+        <span className="text-muted">
+          Composite MAE <b className={maeTone(data.compositeMae)}>{data.compositeMae}</b>
+        </span>
+        {data.outcomeAgreement != null && (
+          <span className="text-muted">
+            Kecocokan hasil <b className="text-ink">{data.outcomeAgreement}%</b>
+          </span>
+        )}
+        <span className="text-faint">n={data.sampleSize} koreksi</span>
+      </div>
+      <div className="grid grid-cols-4 gap-1">
+        {(["helpfulness", "clarity", "politeness", "resolution"] as const).map((d) => {
+          const mae = data.perDim[d]?.mae ?? 0;
+          const bias = data.perDim[d]?.bias ?? 0;
+          return (
+            <div key={d} className="rounded-md bg-surface-2 px-2 py-1.5 text-center">
+              <p className="text-[9px] uppercase tracking-wide text-faint">{d.slice(0, 4)}</p>
+              <p className={`text-xs font-semibold tabular-nums ${maeTone(mae)}`}>{mae}</p>
+              <p className="text-[9px] text-faint">bias {bias > 0 ? `+${bias}` : bias}</p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[10px] text-faint">MAE = rata-rata |AI − manusia| (kecil = akurat). Bias + = AI cenderung tinggi.</p>
+    </div>
+  );
+}
+
 // Editor prompt penilaian AI per-role (admin) → GET/PUT /api/scoring/prompt.
 // Dipindah dari halaman Pengaturan ke halaman Transkrip (konteks penilaian).
 export default function ScoringPromptDialog({ onClose }: { onClose: () => void }) {
@@ -99,6 +160,12 @@ export default function ScoringPromptDialog({ onClose }: { onClose: () => void }
           <p className="text-[11px] text-faint">
             Format output JSON dikunci sistem; ini hanya mengatur fokus penilaian.
           </p>
+
+          <div className="space-y-2 rounded-xl border border-line bg-surface-2/40 px-3 py-3">
+            <p className="text-xs font-semibold text-ink">Akurasi AI (vs koreksi manusia)</p>
+            <EvalPanel />
+          </div>
+
           {error && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>
           )}

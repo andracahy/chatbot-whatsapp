@@ -2,6 +2,8 @@
 // Sparkline. Bucket per-hari (rolling, oldest→newest kiri-ke-kanan); cukup untuk
 // bentuk tren, tak perlu presisi batas tengah malam.
 
+import { readStoredScore } from "@/lib/scoring/schema";
+
 interface ScoreRow {
   scoredAt: Date;
   scores: unknown;
@@ -18,7 +20,7 @@ export function dailySeries(
     const ageDays = Math.floor((untilMs - r.scoredAt.getTime()) / 86_400_000);
     if (ageDays < 0 || ageDays >= days) continue;
     const idx = days - 1 - ageDays;
-    const v = (r.scores as Record<string, number>)[key];
+    const v = (readStoredScore(r.scores) as unknown as Record<string, unknown>)[key];
     if (typeof v === "number") {
       buckets[idx].sum += v;
       buckets[idx].n += 1;

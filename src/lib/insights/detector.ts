@@ -2,6 +2,7 @@ import pino from "pino";
 import { prisma } from "@/lib/db";
 import { getAiService } from "@/lib/ai/ai-service";
 import { resolveAiConfig } from "@/lib/ai/config";
+import { readStoredScore } from "@/lib/scoring/schema";
 
 // L5 — deteksi proaktif. Keputusan DETERMINISTIK (statistik sederhana); AI hanya
 // menarasikan 1 kalimat. Hasil disimpan sebagai Insight (OPEN) + dedup 24 jam.
@@ -59,7 +60,7 @@ export async function runInsightDetection(): Promise<number> {
 
     const [scores, snaps, bots] = await Promise.all([
       prisma.transcriptScore.findMany({
-        where: { scoredAt: { gte: since30 } },
+        where: { scoredAt: { gte: since30 }, status: "SCORED" },
         select: { botId: true, scoredAt: true, scores: true },
       }),
       prisma.botPerformanceSnapshot.findMany({
@@ -74,8 +75,7 @@ export async function runInsightDetection(): Promise<number> {
     // 1) Penurunan nilai kualitas per bot (7 hari vs 8–30 hari).
     const byBotScore = new Map<string, { recent: number[]; base: number[] }>();
     for (const s of scores) {
-      const v = (s.scores as { composite?: number }).composite;
-      if (typeof v !== "number") continue;
+      const v = readStoredScore(s.scores).composite;
       const g = byBotScore.get(s.botId) ?? { recent: [], base: [] };
       if (s.scoredAt.getTime() >= recentCut) g.recent.push(v);
       else g.base.push(v);

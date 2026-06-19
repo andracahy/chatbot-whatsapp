@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, forbidden, botFilterFor, botIdFilterFor } from "@/lib/session";
 import { scoreConversation } from "@/lib/scoring/scorer";
+import { readStoredScore } from "@/lib/scoring/schema";
 import { logAiAction } from "@/lib/ai/tools";
 
 // GET: daftar skor terbaru + agregat composite per bot (leaderboard ringkas).
@@ -12,7 +13,7 @@ export async function GET() {
   const botFilter = botFilterFor(user);
 
   const scores = await prisma.transcriptScore.findMany({
-    where: botFilter ? { botId: botFilter.id } : {},
+    where: { status: "SCORED", ...(botFilter ? { botId: botFilter.id } : {}) },
     orderBy: { scoredAt: "desc" },
     take: 100,
   });
@@ -20,7 +21,7 @@ export async function GET() {
   // Agregat composite per bot.
   const byBot = new Map<string, { sum: number; n: number }>();
   for (const s of scores) {
-    const composite = (s.scores as { composite?: number }).composite ?? 0;
+    const composite = readStoredScore(s.scores).composite;
     const agg = byBot.get(s.botId) ?? { sum: 0, n: 0 };
     agg.sum += composite;
     agg.n += 1;

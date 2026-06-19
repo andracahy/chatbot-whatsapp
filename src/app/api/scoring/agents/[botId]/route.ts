@@ -9,6 +9,7 @@ import {
 import { percentile, distribution, BUCKET_LOWER_SEC } from "@/lib/sla/percentile";
 import { getSlaThresholds } from "@/lib/sla/tracker";
 import { dailySeries } from "@/lib/scoring/trends";
+import { readStoredScore } from "@/lib/scoring/schema";
 import { resolveRange } from "@/lib/perf-range";
 
 const KPI_KEYS = ["composite", "helpfulness", "clarity", "politeness", "resolution"] as const;
@@ -31,7 +32,7 @@ export async function GET(
   const [bot, scores, metrics, thresholds] = await Promise.all([
     prisma.bot.findUnique({ where: { id: botId }, select: { id: true, name: true, role: true } }),
     prisma.transcriptScore.findMany({
-      where: { botId, scoredAt: { gte: since, lte: until } },
+      where: { botId, scoredAt: { gte: since, lte: until }, status: "SCORED" },
       orderBy: { scoredAt: "desc" },
       take: 200,
     }),
@@ -47,9 +48,7 @@ export async function GET(
   const kpi: Record<string, number> = {};
   const kpiTrend: Record<string, number[]> = {};
   for (const k of KPI_KEYS) {
-    const vals = scores
-      .map((s) => (s.scores as Record<string, number>)[k])
-      .filter((v) => typeof v === "number");
+    const vals = scores.map((s) => readStoredScore(s.scores)[k]);
     kpi[k] = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : 0;
     kpiTrend[k] = dailySeries(scores, days, k, until.getTime());
   }

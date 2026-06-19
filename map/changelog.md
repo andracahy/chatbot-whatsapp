@@ -2,6 +2,37 @@
 
 ---
 
+## 2026-06-19 — Refactor: Scoring transkrip — hardening korektnes, korup-proof, skala
+
+**Trigger**: architecture-review modul scoring → 2 bug korektnes + 1 hidden coupling + risiko skala.
+
+**Korektnes**:
+- **Proteksi ground truth**: `scoreConversation` kini SKIP percakapan yang sudah dikoreksi
+  manusia (`scores.correctedBy`) — re-score (`scoreRecent`/tombol "Nilai semua") tak lagi
+  menimpa koreksi & snapshot `scores.ai`. Sebelumnya sekali "Nilai semua" menghapus seluruh
+  koreksi 30 hari + merusak `/api/scoring/eval`.
+- **Bedakan Bot vs Operator**: `turns.ts` baca `Message.metadata.source` → label turn
+  `Bot` (AI) vs `Agen` (operator manual) vs `User`. Transkrip ke LLM & UI ikut bedakan.
+- **Cakupan konsisten**: `scoreRecent`/`backfillUnscored` kini filter `type:"DIRECT"`
+  (selaras dengan list "belum dinilai") — grup tak lagi dinilai sebagai chat sales.
+- **Transparansi segmen**: skor simpan `segment {scored,total,partial}`; UI tampilkan badge
+  "Menilai N/M pesan" bila hanya segmen akhir yang dinilai.
+
+**Maintainability — hidden coupling**:
+- **Sumber kebenaran tunggal** `src/lib/scoring/schema.ts` (`readStoredScore`, `OUTCOMES`,
+  `KPI_DIMS`, `kpiFlags`, normalisasi). Semua pembaca (transcripts, detail, eval, leaderboard,
+  agents, funnel, trends, scorer) lewat helper ini — hapus cast `scores as Record<string,unknown>`.
+
+**Skala**:
+- **Relasi 1-1 `Conversation ↔ TranscriptScore`** (+FK, migration `transcript_score_fk`):
+  filter "belum dinilai" via DB (`transcriptScore: { is: null }`), buang pola `notIn:[semua id]`.
+- **Batch ber-cap** concurrency 4 (`scoreMany`) + **mode async** `/api/scoring/cron?async=1`
+  → tombol "Nilai semua" balas cepat, hindari timeout proxy.
+
+**Kalibrasi terlihat**: panel **Akurasi AI** (MAE/bias/kecocokan outcome) di dialog Prompt.
+
+---
+
 ## 2026-06-19 — Feature: Export-to-Call CRM SmartJMP (Phase 2 dari ADR 009)
 
 **Trigger**: lanjutan Phase 1 — port penuh fitur Export-to-Call dari project lama `chatbot`.

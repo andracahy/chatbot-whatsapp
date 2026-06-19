@@ -15,6 +15,23 @@ export async function POST(req: Request) {
     Math.max(1, Number(url.searchParams.get("days")) || 7),
   );
   const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 50));
+  // Mode async (tombol UI "Nilai semua"): jalankan di latar belakang, balas cepat,
+  // hindari timeout proxy saat batch besar (custom server long-running → aman).
+  const async = url.searchParams.get("async") === "1";
+
+  if (async) {
+    void scoreRecent(maxAgeDays, limit)
+      .then((scored) =>
+        logAiAction({
+          action: "score.batch",
+          actorType: admin ? "USER" : "CRON",
+          actorId: admin?.id ?? null,
+          meta: { scored, maxAgeDays, limit, mode: "async" },
+        }),
+      )
+      .catch(() => undefined);
+    return NextResponse.json({ ok: true, started: true });
+  }
 
   const scored = await scoreRecent(maxAgeDays, limit);
   await logAiAction({

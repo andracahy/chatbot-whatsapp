@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAdminUser, forbidden } from "@/lib/session";
+import { readStoredScore, type ParsedScore, type AiSnapshot } from "@/lib/scoring/schema";
 
 const DIMS = ["helpfulness", "clarity", "politeness", "resolution", "composite"] as const;
 
@@ -16,18 +17,14 @@ export async function GET() {
     take: 1000,
   });
 
-  const corrected = rows
-    .map((r) => r.scores as Record<string, unknown>)
-    .filter((s) => s.ai && typeof s.ai === "object");
+  // Hanya yang sudah dikoreksi (punya snapshot AI asli) = pasangan (AI, manusia).
+  const pairs = rows
+    .map((r) => readStoredScore(r.scores))
+    .filter((p): p is ParsedScore & { ai: AiSnapshot } => p.ai != null && Boolean(p.correctedBy));
 
   const perDim: Record<string, { mae: number; bias: number }> = {};
   for (const d of DIMS) {
-    const diffs: number[] = [];
-    for (const s of corrected) {
-      const human = Number(s[d]);
-      const ai = Number((s.ai as Record<string, unknown>)[d]);
-      if (Number.isFinite(human) && Number.isFinite(ai)) diffs.push(ai - human);
-    }
+    const diffs = pairs.map((p) => p.ai[d] - p[d]);
     const n = diffs.length;
     perDim[d] = {
       mae: n ? Math.round((diffs.reduce((x, v) => x + Math.abs(v), 0) / n) * 100) / 100 : 0,
@@ -35,21 +32,14 @@ export async function GET() {
     };
   }
 
-  // Kesesuaian outcome (AI vs koreksi) — hanya bila keduanya ada.
+  // Kesesuaian outcome (AI vs koreksi).
   let outMatch = 0;
-  let outTotal = 0;
-  for (const s of corrected) {
-    const ai = (s.ai as Record<string, unknown>).outcome;
-    if (typeof s.outcome === "string" && typeof ai === "string") {
-      outTotal++;
-      if (s.outcome === ai) outMatch++;
-    }
-  }
+  for (const p of pairs) if (p.outcome === p.ai.outcome) outMatch++;
 
   return NextResponse.json({
-    sampleSize: corrected.length,
+    sampleSize: pairs.length,
     perDim,
     compositeMae: perDim.composite.mae,
-    outcomeAgreement: outTotal ? Math.round((outMatch / outTotal) * 100) : null,
+    outcomeAgreement: pairs.length ? Math.round((outMatch / pairs.length) * 100) : null,
   });
 }

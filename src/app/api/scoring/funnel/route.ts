@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, botFilterFor } from "@/lib/session";
 import { resolveRange } from "@/lib/perf-range";
+import { readStoredScore } from "@/lib/scoring/schema";
 
 const ENGAGED_MIN_PER_SIDE = 3; // ≥3 pesan masuk DAN ≥3 keluar = "ngobrol aktif"
 
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
       _count: { _all: true },
     }),
     prisma.transcriptScore.findMany({
-      where: { scoredAt: { gte: since, lte: until }, ...botIdWhere },
+      where: { scoredAt: { gte: since, lte: until }, status: "SCORED", ...botIdWhere },
       select: { scores: true },
     }),
   ]);
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
   // outcome breakdown.
   const oc = { ordered: 0, quoted: 0, declined: 0, referred: 0, fizzled: 0, other: 0 };
   for (const s of scores) {
-    const o = (s.scores as { outcome?: string }).outcome ?? "unknown";
+    const o = readStoredScore(s.scores).outcome;
     if (o === "ordered") oc.ordered++;
     else if (o === "quoted") oc.quoted++;
     else if (o === "declined") oc.declined++;

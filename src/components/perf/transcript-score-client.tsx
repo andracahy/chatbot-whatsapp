@@ -23,7 +23,7 @@ interface ListItem {
   scored: boolean;
   flags: string[];
 }
-interface Turn { idx: number; who: "User" | "Bot"; text: string; timestamp: string }
+interface Turn { idx: number; who: "User" | "Bot" | "Agen"; text: string; timestamp: string }
 interface Detail {
   score: {
     scores: Record<string, unknown>;
@@ -34,6 +34,7 @@ interface Detail {
   } | null;
   conversation: ConversationView;
   turns: Turn[];
+  segment?: { scored: number; total: number; partial: boolean };
 }
 
 const TONE_TEXT = { good: "text-brand", default: "text-ink", warn: "text-warn", bad: "text-danger" } as const;
@@ -163,12 +164,16 @@ export default function TranscriptScoreClient() {
     setScoring(false);
   }
 
-  // Batch: nilai semua percakapan yang belum dinilai (mirror tombol di Funnel).
+  // Batch: nilai semua percakapan yang belum dinilai (async di server → balas cepat).
+  // Refresh daftar beberapa kali agar skor yang masuk bertahap ikut tampil.
   async function scoreAll() {
     setScoringAll(true);
-    const days = Number(params.get("days")) || 30;
-    await fetch(`/api/scoring/cron?days=${days}&limit=200`, { method: "POST" }).catch(() => undefined);
-    await fetchList(0, false);
+    const days = Math.min(30, Number(params.get("days")) || 30);
+    await fetch(`/api/scoring/cron?days=${days}&limit=200&async=1`, { method: "POST" }).catch(() => undefined);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      await fetchList(0, false);
+    }
     setScoringAll(false);
   }
 
@@ -322,6 +327,14 @@ export default function TranscriptScoreClient() {
                           Waktu {responseTime}/5
                         </span>
                       )}
+                      {detail.segment?.partial && (
+                        <span
+                          className="rounded border border-line bg-surface-2 px-2 py-0.5 text-[10px] text-muted"
+                          title="Hanya segmen terakhir percakapan yang dinilai (jeda antar-sesi >30 menit)"
+                        >
+                          Menilai {detail.segment.scored}/{detail.segment.total} pesan
+                        </span>
+                      )}
                       {detStatus === "FAILED" && <span className="text-[11px] text-danger">skor gagal</span>}
                     </div>
                   </div>
@@ -403,13 +416,14 @@ export default function TranscriptScoreClient() {
                     <EmptyState label="Tidak ada pesan." />
                   ) : (
                     detail.turns.map((t) => {
-                      const out = t.who === "Bot";
+                      const out = t.who !== "User";
                       const lit = hi.includes(t.idx);
+                      const label = t.who === "Agen" ? "Agen (CS)" : t.who === "Bot" ? "Bot" : "Pelanggan";
                       return (
                         <div key={t.idx} className={`flex ${out ? "justify-end" : "justify-start"}`}>
-                          <div className={`max-w-[78%] rounded-xl px-3 py-2 text-[13px] transition ${out ? "bg-brand/15" : "bg-surface-2"} ${lit ? "ring-2 ring-warn" : ""}`}>
+                          <div className={`max-w-[78%] rounded-xl px-3 py-2 text-[13px] transition ${out ? (t.who === "Agen" ? "bg-warn-soft" : "bg-brand/15") : "bg-surface-2"} ${lit ? "ring-2 ring-warn" : ""}`}>
                             <div className="mb-0.5 flex items-center justify-between gap-3 text-[10px] text-faint">
-                              <span>#{t.idx} · {out ? "Bot" : "Pelanggan"}</span>
+                              <span>#{t.idx} · {label}</span>
                               <span>{new Date(t.timestamp).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
                             </div>
                             <p className="whitespace-pre-wrap break-words text-ink">{t.text}</p>

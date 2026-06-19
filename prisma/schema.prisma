@@ -235,6 +235,7 @@ model Conversation {
 
   bot      Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
   messages Message[]
+  transcriptScore TranscriptScore? // skor QA (1-1); untuk filter "belum dinilai" di DB
 
   @@unique([botId, remoteJid])
   @@index([botId, lastMessageAt])
@@ -318,6 +319,8 @@ model TranscriptScore {
   status         ScoreStatus @default(SCORED)
   error          String?
   scoredAt       DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([botId, scoredAt])
   @@index([status])

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, botFilterFor } from "@/lib/session";
 import { dailySeries } from "@/lib/scoring/trends";
+import { readStoredScore } from "@/lib/scoring/schema";
 import { resolveRange } from "@/lib/perf-range";
 
 const ATTENTION_BELOW = 3.3;
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
 
   const [scores, metrics, bots] = await Promise.all([
     prisma.transcriptScore.findMany({
-      where: { scoredAt: { gte: since, lte: until }, ...(botFilter ? { botId: botFilter.id } : {}) },
+      where: { scoredAt: { gte: since, lte: until }, status: "SCORED", ...(botFilter ? { botId: botFilter.id } : {}) },
       select: { botId: true, scores: true, scoredAt: true },
     }),
     prisma.responseMetric.findMany({
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
   // Agregat composite + kumpulan skor per bot (untuk tren).
   const agg = new Map<string, { sum: number; n: number; rows: typeof scores }>();
   for (const s of scores) {
-    const composite = (s.scores as { composite?: number }).composite ?? 0;
+    const composite = readStoredScore(s.scores).composite;
     const a = agg.get(s.botId) ?? { sum: 0, n: 0, rows: [] };
     a.sum += composite;
     a.n += 1;
@@ -65,7 +66,7 @@ export async function GET(req: Request) {
     .sort((x, y) => y.avgComposite - x.avgComposite);
 
   // KPI tim.
-  const allComposite = scores.map((s) => (s.scores as { composite?: number }).composite ?? 0);
+  const allComposite = scores.map((s) => readStoredScore(s.scores).composite);
   const kpis = {
     teamComposite: allComposite.length
       ? Math.round((allComposite.reduce((a, b) => a + b, 0) / allComposite.length) * 10) / 10
