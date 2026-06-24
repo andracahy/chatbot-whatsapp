@@ -26,6 +26,7 @@ export interface OrderItem {
   // Data dari memory (context order) — opsional
   nameFromMemory?: string;
   priceFromMemory?: number;
+  stockFromMemory?: number;
   readyLabelFromMemory?: string;
 }
 
@@ -54,9 +55,14 @@ export interface ProductRecommendation {
 }
 
 // State mesin registrasi in-chat (disimpan di Conversation.salesState).
-export type RegistrationStep = "waiting_name" | "waiting_email";
+export type RegistrationStep =
+  | "waiting_name"
+  | "waiting_email"
+  | "waiting_username";
 
 export interface RegistrationState {
   step: RegistrationStep;
   name?: string; // tersedia setelah step waiting_name selesai
+  email?: string; // tersedia setelah step waiting_email selesai
+  username?: string; // tersedia setelah step waiting_username selesai
 }

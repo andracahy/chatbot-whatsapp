@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser, unauthorized, botFilterFor } from "@/lib/session";
 import { resolveRange } from "@/lib/perf-range";
-import { readStoredScore } from "@/lib/scoring/schema";
+import { readStoredScore, SALES_ROLES } from "@/lib/scoring/schema";
 
 const ENGAGED_MIN_PER_SIDE = 3; // ≥3 pesan masuk DAN ≥3 keluar = "ngobrol aktif"
+// Corong = order pelanggan. Hanya role SALES (lihat SALES_ROLES) yang relevan:
+// admin/support/internal tak menghasilkan order → kalau diikutkan menggelembungkan
+// puncak corong & mengotori breakdown outcome.
 
 // Corong (Funnel) + hasil percakapan (Outcomes). conversations/engaged dihitung
 // dari jumlah pesan; quoted/ordered dari `outcome` (TranscriptScore.scores JSON).
@@ -27,6 +30,7 @@ export async function GET(req: Request) {
   const convWhere = {
     type: "DIRECT" as const,
     lastMessageAt: { gte: since, lte: until },
+    bot: { role: { in: [...SALES_ROLES] } },
     ...botIdWhere,
   };
 
@@ -38,7 +42,13 @@ export async function GET(req: Request) {
       _count: { _all: true },
     }),
     prisma.transcriptScore.findMany({
-      where: { scoredAt: { gte: since, lte: until }, status: "SCORED", ...botIdWhere },
+      where: {
+        scoredAt: { gte: since, lte: until },
+        status: "SCORED",
+        // TranscriptScore tak punya relasi bot → filter role via conversation.
+        conversation: { bot: { role: { in: [...SALES_ROLES] } } },
+        ...botIdWhere,
+      },
       select: { scores: true },
     }),
   ]);

@@ -10,65 +10,11 @@ const PROMPT_ROLES = [
   { value: "SALES_INTERNAL", label: "Sales Internal" },
 ];
 
-interface EvalData {
-  sampleSize: number;
-  compositeMae: number;
-  outcomeAgreement: number | null;
-  perDim: Record<string, { mae: number; bias: number }>;
-}
-
-// Panel akurasi AI: bandingkan skor AI vs koreksi manusia (ground truth). Membuat
-// kalibrasi rutin terlihat, bukan endpoint tersembunyi.
-function EvalPanel() {
-  const [data, setData] = useState<EvalData | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch("/api/scoring/eval")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setData(d))
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <p className="text-[11px] text-faint">Memuat akurasi…</p>;
-  if (!data || data.sampleSize === 0)
-    return (
-      <p className="text-[11px] text-faint">
-        Belum ada data akurasi. Koreksi beberapa skor dulu untuk membandingkan AI vs manusia.
-      </p>
-    );
-
-  const maeTone = (m: number) => (m <= 0.5 ? "text-brand" : m <= 1 ? "text-warn" : "text-danger");
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
-        <span className="text-muted">
-          Composite MAE <b className={maeTone(data.compositeMae)}>{data.compositeMae}</b>
-        </span>
-        {data.outcomeAgreement != null && (
-          <span className="text-muted">
-            Kecocokan hasil <b className="text-ink">{data.outcomeAgreement}%</b>
-          </span>
-        )}
-        <span className="text-faint">n={data.sampleSize} koreksi</span>
-      </div>
-      <div className="grid grid-cols-4 gap-1">
-        {(["helpfulness", "clarity", "politeness", "resolution"] as const).map((d) => {
-          const mae = data.perDim[d]?.mae ?? 0;
-          const bias = data.perDim[d]?.bias ?? 0;
-          return (
-            <div key={d} className="rounded-md bg-surface-2 px-2 py-1.5 text-center">
-              <p className="text-[9px] uppercase tracking-wide text-faint">{d.slice(0, 4)}</p>
-              <p className={`text-xs font-semibold tabular-nums ${maeTone(mae)}`}>{mae}</p>
-              <p className="text-[9px] text-faint">bias {bias > 0 ? `+${bias}` : bias}</p>
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-[10px] text-faint">MAE = rata-rata |AI − manusia| (kecil = akurat). Bias + = AI cenderung tinggi.</p>
-    </div>
-  );
+interface PromptVersion {
+  version: number;
+  systemPrompt: string;
+  updatedBy: string | null;
+  createdAt: string;
 }
 
 // Editor prompt penilaian AI per-role (admin) → GET/PUT /api/scoring/prompt.
@@ -76,12 +22,22 @@ function EvalPanel() {
 export default function ScoringPromptDialog({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState("SALES");
   const [prompt, setPrompt] = useState("");
+  const [loadedPrompt, setLoadedPrompt] = useState(""); // teks versi aktif (baseline dirty-check)
   const [version, setVersion] = useState(0);
   const [isDefault, setIsDefault] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [versions, setVersions] = useState<PromptVersion[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+
+  function refreshVersions(r: string) {
+    fetch(`/api/scoring/prompt/versions?role=${r}`)
+      .then((res) => res.json())
+      .then((d) => setVersions(d.versions ?? []))
+      .catch(() => setVersions([]));
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -90,11 +46,13 @@ export default function ScoringPromptDialog({ onClose }: { onClose: () => void }
       .then((r) => r.json())
       .then((d) => {
         setPrompt(d.systemPrompt ?? "");
+        setLoadedPrompt(d.systemPrompt ?? "");
         setVersion(d.version ?? 0);
         setIsDefault(Boolean(d.isDefault));
       })
       .catch(() => undefined)
       .finally(() => setLoading(false));
+    refreshVersions(role);
   }, [role]);
 
   async function save() {
@@ -108,9 +66,52 @@ export default function ScoringPromptDialog({ onClose }: { onClose: () => void }
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error ?? "Gagal");
-      setVersion(d.version ?? version + 1);
+      // Sukses → tutup modal (UX: jangan menggantung). Perubahan hanya pengaruhi
+      // penilaian berikutnya, tak perlu konfirmasi di tempat.
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal");
+      setSaving(false);
+    }
+  }
+
+  // Rollback: aktifkan versi lama langsung (pointer ke versi itu, tanpa versi baru).
+  async function activate(v: PromptVersion) {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/scoring/prompt/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, version: v.version }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error ?? "Gagal");
+      const text = d.systemPrompt ?? v.systemPrompt;
+      setPrompt(text);
+      setLoadedPrompt(text);
+      setVersion(d.version ?? v.version);
       setIsDefault(false);
       setSaved(true);
+      refreshVersions(role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Hapus satu versi dari riwayat (tak bisa versi aktif).
+  async function del(v: PromptVersion) {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/scoring/prompt/versions?role=${role}&version=${v.version}`, {
+        method: "DELETE",
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error ?? "Gagal");
+      refreshVersions(role);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal");
     } finally {
@@ -161,9 +162,56 @@ export default function ScoringPromptDialog({ onClose }: { onClose: () => void }
             Format output JSON dikunci sistem; ini hanya mengatur fokus penilaian.
           </p>
 
-          <div className="space-y-2 rounded-xl border border-line bg-surface-2/40 px-3 py-3">
-            <p className="text-xs font-semibold text-ink">Akurasi AI (vs koreksi manusia)</p>
-            <EvalPanel />
+          {/* Riwayat versi + rollback (Pakai = langsung aktifkan versi itu). */}
+          <div className="rounded-xl border border-line bg-surface-2/40">
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold text-ink"
+            >
+              <span>Riwayat versi{versions.length > 0 ? ` (${versions.length})` : ""}</span>
+              <span className="text-faint">{showHistory ? "▲" : "▼"}</span>
+            </button>
+            {showHistory && (
+              <div className="max-h-44 space-y-1 overflow-y-auto border-t border-line px-2 py-2">
+                {versions.length === 0 ? (
+                  <p className="px-1 py-2 text-[11px] text-faint">Belum ada riwayat.</p>
+                ) : (
+                  versions.map((v) => (
+                    <div key={v.version} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-medium text-ink">
+                          v{v.version}
+                          {v.version === version ? <span className="text-brand"> · aktif</span> : ""}
+                        </p>
+                        <p className="truncate text-[10px] text-faint">
+                          {v.updatedBy ?? "—"} ·{" "}
+                          {new Date(v.createdAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => activate(v)}
+                        disabled={saving || v.version === version}
+                        title="Aktifkan versi ini (rollback)"
+                        className="shrink-0 rounded-md border border-line px-2 py-1 text-[10px] text-muted transition hover:bg-surface-3 hover:text-ink disabled:opacity-40"
+                      >
+                        {v.version === version ? "Aktif" : "Pakai"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => del(v)}
+                        disabled={saving || v.version === version}
+                        title={v.version === version ? "Tak bisa hapus versi aktif" : "Hapus versi ini"}
+                        className="shrink-0 rounded-md border border-line px-1.5 py-1 text-[10px] text-faint transition hover:bg-danger-soft hover:text-danger disabled:opacity-30"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
           {error && (
@@ -182,9 +230,10 @@ export default function ScoringPromptDialog({ onClose }: { onClose: () => void }
             Tutup
           </button>
           <button
-            disabled={saving || loading || prompt.trim().length < 10}
+            disabled={saving || loading || prompt.trim().length < 10 || prompt === loadedPrompt}
             onClick={save}
             className="btn-primary"
+            title={prompt === loadedPrompt ? "Tak ada perubahan" : undefined}
           >
             {saving ? "Menyimpan…" : "Simpan"}
           </button>

@@ -17,7 +17,6 @@ export interface BotAiView {
   provider: string;
   model: string | null;
   systemPrompt: string | null;
-  temperature: number;
 }
 
 // DTO bot yang dikirim ke client (subset aman, tanpa session/keys).
@@ -30,6 +29,11 @@ export interface BotView {
   groupMentionEnabled: boolean;
   workingHours: WorkingHoursConfig | null;
   ai: BotAiView;
+  // Observability koneksi (halaman manajemen bot).
+  lastConnectedAt: string | null;
+  lastError: string | null;
+  lastDisconnectReason: string | null;
+  reconnectAttempts: number;
   createdAt: string;
 }
 
@@ -38,7 +42,6 @@ const DEFAULT_AI: BotAiView = {
   provider: "openwebui",
   model: null,
   systemPrompt: null,
-  temperature: 0.7,
 };
 
 export function toBotView(
@@ -58,9 +61,12 @@ export function toBotView(
           provider: bot.aiConfig.provider,
           model: bot.aiConfig.model,
           systemPrompt: bot.aiConfig.systemPrompt,
-          temperature: bot.aiConfig.temperature,
         }
       : DEFAULT_AI,
+    lastConnectedAt: bot.lastConnectedAt?.toISOString() ?? null,
+    lastError: bot.lastError,
+    lastDisconnectReason: bot.lastDisconnectReason,
+    reconnectAttempts: bot.reconnectAttempts,
     createdAt: bot.createdAt.toISOString(),
   };
 }
@@ -78,4 +84,5 @@ export const STATUS_LABELS: Record<BotStatus, string> = {
   QR: "Menunggu Scan",
   CONNECTED: "Terhubung",
   LOGGED_OUT: "Logout",
+  ERROR: "Bermasalah",
 };

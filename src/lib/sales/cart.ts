@@ -1,14 +1,21 @@
 import type { AlvamitraCustomer, CartContents, CartItem } from "@/lib/sales/types";
-import { generateCartUrl } from "@/lib/sales/cart-token";
+import { generateCartUrl, signCartToken } from "@/lib/sales/cart-token";
 
-function alvaBase(): string {
-  const base = process.env.ALVAMITRA_API_BASE_URL;
-  if (!base) throw new Error("ALVAMITRA_API_BASE_URL belum diisi");
+// Keranjang ditulis ke STORE Next.js (tb_store_keranjang) — tabel yang dibaca
+// halaman /cart. Autentikasi guest via header X-Quotation-Token (signed token
+// yang sama dengan link cart). BUKAN abandon_cart (tabel berbeda, tak dibaca /cart).
+function storeBase(): string {
+  const base = process.env.ALVAMITRA_STORE_URL;
+  if (!base) throw new Error("ALVAMITRA_STORE_URL belum diisi");
   return base;
 }
 
+function cartToken(customer: AlvamitraCustomer): string {
+  return signCartToken({ idPengguna: customer.id, orgCode: customer.orgCode });
+}
+
 /**
- * Tambah produk ke abandon cart Alvamitra.
+ * Tambah produk ke keranjang store (tb_store_keranjang) via POST /api/store/cart/add.
  * Return daftar Id_Produk yang berhasil dan yang gagal.
  */
 export async function addToCart(
@@ -17,23 +24,22 @@ export async function addToCart(
 ): Promise<{ success: string[]; failed: string[] }> {
   const success: string[] = [];
   const failed: string[] = [];
+  const token = cartToken(customer);
 
   await Promise.all(
     products.map(async ({ id, qty }) => {
       try {
-        const body = new URLSearchParams({
-          Id_Pengguna: customer.id,
-          Organisasi_Kode: customer.orgCode,
-          Id_Produk: id,
-          QTY: String(qty),
+        const res = await fetch(`${storeBase()}/api/store/cart/add`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Quotation-Token": token,
+          },
+          body: JSON.stringify({ Id_Produk: id, Quantity: qty }),
+          signal: AbortSignal.timeout(8_000),
         });
-        const res = await fetch(
-          `${alvaBase()}/api/alva_store/v1/abandon_cart/create.php`,
-          { method: "POST", body, signal: AbortSignal.timeout(8_000) },
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json() as { Status: string };
-        if (json.Status === "Sukses") success.push(id);
+        const json = (await res.json().catch(() => ({}))) as { success?: boolean };
+        if (res.ok && json.success) success.push(id);
         else failed.push(id);
       } catch {
         failed.push(id);
@@ -53,38 +59,43 @@ export function getCartLink(customer: AlvamitraCustomer): string | null {
 }
 
 /**
- * Ambil isi keranjang aktif. Return { items: [], total: 0 } bila gagal.
+ * Ambil isi keranjang store (tb_store_keranjang) via GET /api/store/cart.
+ * Return { items: [], total: 0 } bila gagal.
  */
 export async function getCartContents(
   customer: AlvamitraCustomer,
 ): Promise<CartContents> {
   const empty: CartContents = { items: [], total: 0 };
   try {
-    const url = new URL(`${alvaBase()}/api/alva_store/v1/abandon_cart/read_list.php`);
-    url.searchParams.set("Id_Pengguna", customer.id);
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
+    const res = await fetch(`${storeBase()}/api/store/cart`, {
+      headers: { "X-Quotation-Token": cartToken(customer) },
+      signal: AbortSignal.timeout(8_000),
+    });
     if (!res.ok) return empty;
 
-    const json = await res.json() as {
-      Status: string;
-      Data?: Array<{
-        Id_Produk: string; SKU: string; Nama_Produk: string;
-        QTY: number; Harga: number; Sub_Total: number;
-      }>;
-      Total_Harga_Pada_Keranjang?: number;
+    const json = (await res.json()) as {
+      success?: boolean;
+      data?: {
+        items?: Array<{
+          Id_Produk: string; SKU: string; Nama_Produk: string;
+          Quantity: number; Final_Price: string; Subtotal: number;
+        }>;
+        total?: number;
+      };
     };
 
-    if (json.Status !== "Sukses" || !Array.isArray(json.Data)) return empty;
+    const rows = json.data?.items;
+    if (!json.success || !Array.isArray(rows)) return empty;
 
-    const items: CartItem[] = json.Data.map((d) => ({
+    const items: CartItem[] = rows.map((d) => ({
       id: String(d.Id_Produk),
       sku: d.SKU,
       name: d.Nama_Produk,
-      qty: Number(d.QTY),
-      price: Number(d.Harga),
-      subtotal: Number(d.Sub_Total),
+      qty: Number(d.Quantity),
+      price: Number(d.Final_Price),
+      subtotal: Number(d.Subtotal),
     }));
-    return { items, total: json.Total_Harga_Pada_Keranjang ?? items.reduce((s, i) => s + i.subtotal, 0) };
+    return { items, total: json.data?.total ?? items.reduce((s, i) => s + i.subtotal, 0) };
   } catch {
     return empty;
   }

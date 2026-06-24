@@ -24,9 +24,37 @@ export interface HoursResult {
 
 const DEFAULT_TZ = "Asia/Jakarta";
 
-/** Apakah bot sedang dalam jam kerja? null/disabled = selalu buka (24/7). */
-export function checkWorkingHours(bot: Pick<Bot, "workingHours">): HoursResult {
+// Jam kerja GLOBAL default — fallback bila bot BELUM punya `workingHours` sendiri
+// (null/absen). Replikasi BUSINESS_HOURS_CONFIG sistem lama: 09–17 WIB, Sen–Sab.
+// Tunable via env. CATATAN: bot yang EKSPLISIT `enabled:false` tetap 24/7 (opt-out
+// dihormati) — fallback ini hanya untuk bot yang tak pernah dikonfigurasi.
+const BIZ_OPEN = process.env.BUSINESS_OPEN || "09:00";
+const BIZ_CLOSE = process.env.BUSINESS_CLOSE || "17:00";
+// Hari kerja default: Sen(1)–Sab(6); Minggu(0) libur. Override: BUSINESS_DAYS="1,2,3,4,5".
+const BIZ_DAYS = (process.env.BUSINESS_DAYS || "1,2,3,4,5,6")
+  .split(",")
+  .map((s) => s.trim());
+const DEFAULT_BUSINESS: WorkingHours = {
+  enabled: true,
+  timezone: process.env.BUSINESS_TZ || DEFAULT_TZ,
+  days: Object.fromEntries(
+    ["0", "1", "2", "3", "4", "5", "6"].map((d) => [
+      d,
+      BIZ_DAYS.includes(d) ? { open: BIZ_OPEN, close: BIZ_CLOSE } : null,
+    ]),
+  ),
+  closedMessage: process.env.BUSINESS_CLOSED_MESSAGE || undefined,
+};
+
+/** Jam kerja efektif: per-bot bila ada, else fallback global. null hanya bila... tak pernah (selalu ada default). */
+function effectiveHours(bot: Pick<Bot, "workingHours">): WorkingHours | null {
   const wh = bot.workingHours as WorkingHours | null;
+  return wh ?? DEFAULT_BUSINESS; // tak ada config → global; ada config dihormati apa adanya
+}
+
+/** Apakah bot sedang dalam jam kerja? disabled = selalu buka (24/7); null = global default. */
+export function checkWorkingHours(bot: Pick<Bot, "workingHours">): HoursResult {
+  const wh = effectiveHours(bot);
   if (!wh || !wh.enabled) return { open: true };
 
   const at = partsInZone(new Date(), wh.timezone || DEFAULT_TZ);
@@ -45,7 +73,7 @@ export function isWithinWorkingHoursAt(
   bot: Pick<Bot, "workingHours">,
   date: Date,
 ): boolean {
-  const wh = bot.workingHours as WorkingHours | null;
+  const wh = effectiveHours(bot);
   if (!wh || !wh.enabled) return true;
   const at = partsInZone(date, wh.timezone || DEFAULT_TZ);
   const sched = wh.days?.[String(at.day)];
@@ -63,7 +91,7 @@ export function businessHoursBetween(
   from: Date,
   to: Date,
 ): number {
-  const wh = bot.workingHours as WorkingHours | null;
+  const wh = effectiveHours(bot);
   const totalMs = Math.max(0, to.getTime() - from.getTime());
   if (!wh || !wh.enabled) return totalMs;
   if (totalMs === 0) return 0;

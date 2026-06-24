@@ -27,7 +27,6 @@ const patchSchema = z.object({
       provider: z.string().optional(),
       model: z.string().nullable().optional(),
       systemPrompt: z.string().nullable().optional(),
-      temperature: z.number().min(0).max(2).optional(),
     })
     .optional(),
 });

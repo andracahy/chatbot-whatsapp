@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "WA Bot Manager",
-  description: "Manajemen multiple bot WhatsApp",
+  title: "BogorCCTV Chatbot",
+  description: "Manajemen multiple bot WhatsApp untuk customer service CCTV ALVAMITRA",
 };
 
 export default function RootLayout({

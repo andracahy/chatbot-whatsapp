@@ -29,6 +29,8 @@
   --color-brand-ink: #04130b;
   --color-brand-soft: rgba(43, 213, 118, 0.14);
   --color-brand-line: rgba(43, 213, 118, 0.35);
+  /* Gelembung chat keluar — hijau gelap ala WA dark, teks putih (kontras tinggi) */
+  --color-chat-out: #075e54;
 
   /* Status */
   --color-danger: #ff5f6e;

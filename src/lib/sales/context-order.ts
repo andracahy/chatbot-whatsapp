@@ -1,9 +1,13 @@
 import type { OrderItem } from "@/lib/sales/types";
 import { getLastRecommendations } from "@/lib/sales/recommendation";
 
-// Pola konteks: "pesan nomor 2", "no 1 dan 3", "nomor 2 sebanyak 5 pcs"
-const CONTEXT_TRIGGER =
-  /\b(pesan|order|beli)\s+(no(mor)?\.?\s*)?(\d[\d,\s]*)/i;
+// Pola konteks: pilih dari rekomendasi by nomor.
+// - Ada "nomor/no/#" + angka (mis. "mau nomor 3", "no 1 dan 3"), ATAU
+// - Verb pesan + angka ("pesan 1 2 unit", "beli 2").
+// TAPI: bila ada pola SKU (DS-2CD...), itu order by SKU → bukan context.
+const HAS_NOMOR = /(?:nomor|no\.?|#)\s*\d/i;
+const ORDER_VERB = /\b(pesan|order|beli|ambil|mau|ingin|pilih)\b/i;
+const SKU_PATTERN = /\b[A-Z]{2,4}-[A-Z0-9]/i;
 
 const NUMBER_WORDS: Record<string, number> = {
   satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5,
@@ -18,7 +22,9 @@ export function extractContextIndices(text: string): {
   indices: number[];
   quantities: Map<number, number>;
 } | null {
-  if (!CONTEXT_TRIGGER.test(text)) return null;
+  // Ada SKU → bukan order by nomor (angka SKU jangan dianggap indeks).
+  if (SKU_PATTERN.test(text)) return null;
+  if (!HAS_NOMOR.test(text) && !ORDER_VERB.test(text)) return null;
 
   // Normalisasi kata angka
   let normalized = text.toLowerCase();
@@ -26,16 +32,18 @@ export function extractContextIndices(text: string): {
     normalized = normalized.replace(new RegExp(`\\b${word}\\b`, "g"), String(num));
   }
 
-  // Ekstrak angka yang disebut setelah trigger
-  const allNumbers = [...normalized.matchAll(/\b(\d+)\b/g)].map((m) => parseInt(m[1], 10));
-  if (allNumbers.length === 0) return null;
-
-  // Pisahkan: angka awal = nomor produk, "sebanyak N" / "N pcs" = qty
+  // Qty: "sebanyak N" / "N pcs|unit|buah" → default 1. Buang frasa-nya dari teks
+  // agar angka qty TIDAK ikut terbaca sebagai indeks produk (mis. "no 1 2 unit"
+  // = produk 1 sebanyak 2, BUKAN produk 1 & 2).
   const quantities = new Map<number, number>();
   const pcsMatch = normalized.match(/sebanyak\s+(\d+)|(\d+)\s*(pcs|unit|buah)/);
   const globalQty = pcsMatch ? parseInt(pcsMatch[1] ?? pcsMatch[2], 10) : 1;
+  const withoutQty = pcsMatch ? normalized.replace(pcsMatch[0], " ") : normalized;
 
-  // Semua angka sebelum keyword qty = indeks produk
+  // Sisa angka = indeks produk
+  const allNumbers = [...withoutQty.matchAll(/\b(\d+)\b/g)].map((m) => parseInt(m[1], 10));
+  if (allNumbers.length === 0) return null;
+
   const indices: number[] = [];
   for (const n of allNumbers) {
     if (n >= 1 && n <= 20 && !indices.includes(n)) {
@@ -69,6 +77,7 @@ export async function getProductsFromContext(
       id: rec.id,
       nameFromMemory: rec.name,
       priceFromMemory: rec.price,
+      stockFromMemory: rec.stock,
       readyLabelFromMemory: rec.readyLabel,
     });
   }

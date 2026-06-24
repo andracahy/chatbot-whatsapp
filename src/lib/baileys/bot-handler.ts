@@ -2,17 +2,18 @@ import type { WASocket, WAMessage, Contact } from "@whiskeysockets/baileys";
 import { jidNormalizedUser } from "@whiskeysockets/baileys";
 import pino from "pino";
 import { prisma } from "@/lib/db";
-import { persistMessage, applyMessageUpdate } from "@/lib/baileys/message-store";
+import { persistMessage, applyMessageUpdate, persistReaction } from "@/lib/baileys/message-store";
 import type { PersistedMessage } from "@/lib/baileys/message-store";
-import { emitMessageUpdate } from "@/lib/realtime";
+import { emitMessageUpdate, emitReactionUpdate } from "@/lib/realtime";
 import { generateAutoReply } from "@/lib/ai/auto-reply";
+import { markSystemSent } from "@/lib/baileys/system-origin";
 import { upgradeConversationName } from "@/lib/baileys/display-name";
 import { refreshAvatar } from "@/lib/baileys/avatar";
 import { allowAutoReply } from "@/lib/ai/rate-limit";
-import { trackMessage } from "@/lib/sla/tracker";
+import { trackMessage, reconcileAfterRevoke } from "@/lib/sla/tracker";
 import type { RealtimeEmitter } from "@/lib/realtime";
 import { toConversationView, toMessageView } from "@/lib/types";
-import { phoneFromJid } from "@/lib/phone";
+import { phoneFromJid, isNumericName } from "@/lib/phone";
 
 const logger = pino({
   level: process.env.NODE_ENV === "development" ? "warn" : "error",
@@ -66,9 +67,32 @@ export function registerMessageHandlers(
           update: u.update,
           sock,
         });
-        if (res) emitMessageUpdate(botId, toMessageView(res.message));
+        if (!res) continue;
+        emitMessageUpdate(botId, toMessageView(res.message));
+        // Pesan ditarik bisa mengosongkan antrian "Belum Dibalas" → rekonsiliasi
+        // burst SLA agar tak menggantung tanpa isi pesan.
+        if (res.message.revoked) await reconcileAfterRevoke(res.conversation);
       } catch (err) {
         logger.error({ err, botId }, "gagal proses update pesan");
+      }
+    }
+  });
+
+  // Reaksi emoji (👍 ❤️ dll). Baileys mengirim lewat event khusus, BUKAN
+  // messages.upsert. `key` = pesan yang direaksi; `reaction.key` = pengirim
+  // reaksi; `reaction.text` kosong = reaksi dicabut. Lihat persistReaction.
+  sock.ev.on("messages.reaction", async (reactions) => {
+    for (const { key, reaction } of reactions) {
+      try {
+        const saved = await persistReaction({
+          botId,
+          targetKey: key,
+          reactionKey: reaction.key ?? key,
+          emoji: reaction.text ?? "",
+        });
+        if (saved) emitReactionUpdate(botId, saved);
+      } catch (err) {
+        logger.error({ err, botId }, "gagal proses reaksi");
       }
     }
   });
@@ -104,11 +128,14 @@ export async function persistContacts(
     const phoneNumber = phoneFromJid(c.phoneNumber) ?? undefined;
     const isRealImg = typeof c.imgUrl === "string" && c.imgUrl.startsWith("http");
     const photoChanged = c.imgUrl === "changed" || c.imgUrl === "removed";
+    // WA kirim nomor ter-mask ("+62••••••06") sebagai `name` kontak tak tersimpan.
+    // Itu bukan nama asli → jangan simpan/pakai (UI fallback ke nomor penuh).
+    const realName = c.name && !isNumericName(c.name) ? c.name : null;
     try {
       const fields = {
         ...(c.lid !== undefined ? { lid: c.lid ?? null } : {}),
         ...(phoneNumber !== undefined ? { phoneNumber } : {}),
-        ...(c.name !== undefined ? { name: c.name ?? null } : {}),
+        ...(c.name !== undefined ? { name: realName } : {}),
         ...(c.notify !== undefined ? { notify: c.notify ?? null } : {}),
         ...(c.verifiedName !== undefined
           ? { verifiedName: c.verifiedName ?? null }
@@ -125,7 +152,7 @@ export async function persistContacts(
         update: { ...fields, lastSyncedAt: new Date() },
       });
 
-      if (upgradeNames && c.name) {
+      if (upgradeNames && realName) {
         const convs = await prisma.conversation.findMany({
           where: {
             botId,
@@ -140,7 +167,7 @@ export async function persistContacts(
         });
         for (const conv of convs) {
           await upgradeConversationName(conv.id, conv, {
-            name: c.name,
+            name: realName,
             source: "contact",
           });
         }
@@ -207,8 +234,10 @@ async function maybeAutoReply(
   const isGroup = saved.conversation.type === "GROUP";
   try {
     await sock.sendPresenceUpdate("composing", jid);
-    for (const text of replies) {
-      await sock.sendMessage(jid, { text }, isGroup ? { quoted: msg } : {});
+    for (const reply of replies) {
+      const sent = await sock.sendMessage(jid, { text: reply.text }, isGroup ? { quoted: msg } : {});
+      // Template sistem (closed-message) → tandai agar dikecualikan dari memory AI.
+      if (reply.system) markSystemSent(sent?.key?.id);
     }
     await sock.sendPresenceUpdate("paused", jid);
   } catch (err) {

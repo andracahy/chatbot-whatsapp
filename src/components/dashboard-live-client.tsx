@@ -80,7 +80,6 @@ export default function DashboardLiveClient() {
   const [pending, setPending] = useState<SlaPendingItem[]>([]);
   const [active, setActive] = useState<SlaActiveItem[]>([]);
   const [thresholds, setThresholds] = useState({ warningMs: 180_000, breachMs: 300_000 });
-  const [deadAir, setDeadAir] = useState(0);
   const [connected, setConnected] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [dialog, setDialog] = useState<"none" | "threshold" | "blacklist">("none");
@@ -111,21 +110,18 @@ export default function DashboardLiveClient() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  // Ringkasan SLA + dead-air. Metrik selalu pakai businessHoursMs yang sudah
-  // dihitung per-bot saat tracking → bot dengan jam kerja aktif ikut jam kerja,
-  // bot tanpa jam kerja ikut wall-clock. Tak perlu toggle global.
+  // Ringkasan SLA. Metrik selalu pakai businessHoursMs yang sudah dihitung per-bot
+  // saat tracking → bot dengan jam kerja aktif ikut jam kerja, bot tanpa jam kerja
+  // ikut wall-clock. Tak perlu toggle global.
   // Catatan: compliance/distribusi dihitung server pakai thresholds → wajib
   // refetch saat ambang diubah (lihat onSaved dialog Setting SLA).
   const aliveRef = useRef(true);
   const loadSummary = useCallback(() => {
-    return Promise.all([
-      fetch("/api/sla?days=7&businessHours=1").then((r) => r.json()),
-      fetch("/api/sla/dead-air").then((r) => r.json()),
-    ])
-      .then(([s, da]) => {
+    return fetch("/api/sla?days=7&businessHours=1")
+      .then((r) => r.json())
+      .then((s) => {
         if (!aliveRef.current) return;
         setSla(s);
-        setDeadAir(da.openCount ?? 0);
       })
       .catch(() => undefined);
   }, []);
@@ -220,6 +216,9 @@ export default function DashboardLiveClient() {
 
   useSocket({
     onMessage: () => scheduleRefetch(),
+    // Revoke/edit (message:update) bisa mengubah antrian (burst SLA dibuang saat
+    // pesan satu-satunya ditarik) → ikut picu refetch.
+    onMessageUpdate: () => scheduleRefetch(),
     onSlaAlert: () => scheduleRefetch(),
     onConnectionChange: setConnected,
   });
@@ -301,7 +300,6 @@ export default function DashboardLiveClient() {
           isAdmin={isAdmin}
           nowTs={nowTs}
           fetchedAtRef={fetchedAtRef}
-          deadAir={deadAir}
           onBlacklist={blacklist}
           isPriorityFs={isPriorityFs}
           onToggleFs={() => toggleFs(priorityRef.current)}

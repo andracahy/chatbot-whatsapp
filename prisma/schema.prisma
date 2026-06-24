@@ -122,6 +122,7 @@ enum BotStatus {
   QR           // menunggu scan QR
   CONNECTED    // tersambung ke WhatsApp
   LOGGED_OUT   // logout dari sisi WA, perlu scan ulang
+  ERROR        // gangguan fatal (conflict/forbidden/badSession) — perlu aksi manual
 }
 
 model Bot {
@@ -135,6 +136,11 @@ model Bot {
   // Jam kerja: { enabled, timezone, days: {0..6: {open,close}|null}, closedMessage }.
   // null = selalu aktif (24/7).
   workingHours Json?
+  // Observability koneksi (untuk halaman manajemen bot).
+  lastConnectedAt      DateTime? // terakhir berhasil CONNECTED
+  lastError            String? // pesan error terakhir
+  lastDisconnectReason String? // label alasan disconnect terakhir (mis. "Sesi digantikan perangkat lain")
+  reconnectAttempts    Int       @default(0) // counter backoff berjalan (persist untuk display)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -172,7 +178,6 @@ model BotAiConfig {
   provider     String  @default("openwebui")
   model        String?
   systemPrompt String?
-  temperature  Float   @default(0.7)
   bot          Bot     @relation(fields: [botId], references: [id], onDelete: Cascade)
 }
 
@@ -303,6 +308,7 @@ enum ScoreStatus {
   SCORING
   SCORED
   FAILED
+  SKIPPED // terminal: tak bisa dinilai (mis. transkrip < 2 turn) — keluar dari pool backfill
 }
 
 // Skor kualitas percakapan (dinilai AI). Satu skor terbaru per percakapan.
@@ -318,6 +324,7 @@ model TranscriptScore {
   messageCount   Int
   status         ScoreStatus @default(SCORED)
   error          String?
+  attempts       Int         @default(0) // jumlah percobaan scoring (cap retry FAILED di scheduler)
   scoredAt       DateTime    @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -327,12 +334,27 @@ model TranscriptScore {
 }
 
 // Prompt penilaian (sistem) per-role bot — editable admin tanpa deploy.
+// `ScoringPrompt` = pointer versi AKTIF. Riwayat tiap simpan di `ScoringPromptVersion`.
 model ScoringPrompt {
   role         BotRole  @id
   systemPrompt String
   version      Int      @default(1)
   updatedBy    String?
   updatedAt    DateTime @updatedAt
+}
+
+// Riwayat versi prompt penilaian (append-only) → rollback + audit "versi mana yang
+// menilai". Rollback = simpan ulang teks versi lama jadi versi BARU (tak destruktif).
+model ScoringPromptVersion {
+  id           String   @id @default(cuid())
+  role         BotRole
+  version      Int
+  systemPrompt String
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+
+  @@unique([role, version])
+  @@index([role, createdAt])
 }
 
 // L3 — jejak audit aksi AI (siapa/sumber memicu skor dll). Pragmatis, bukan MCP.
@@ -411,7 +433,23 @@ model Message {
   createdAt      DateTime         @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reactions    Reaction[]
 
   @@unique([botId, waMessageId])
   @@index([conversationId, timestamp])
+}
+
+// Reaksi emoji (👍 ❤️ dll) per pesan. Satu pengirim = satu reaksi per pesan;
+// emoji kosong berarti reaksi dihapus (didapat dari WA tapi tidak disimpan).
+model Reaction {
+  id         String   @id @default(cuid())
+  messageId  String
+  senderJid  String   // JID pengirim reaksi
+  emoji      String   // karakter emoji, mis. "❤️"
+  updatedAt  DateTime @updatedAt
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, senderJid])
+  @@index([messageId])
 }

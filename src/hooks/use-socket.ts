@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { BotStatus } from "@prisma/client";
 import type { ConversationView, MessageView } from "@/lib/types";
-import type { SlaAlertPayload } from "@/lib/realtime";
+import type { SlaAlertPayload, ReactionUpdatePayload } from "@/lib/realtime";
 
 interface SocketHandlers {
   onQr?: (botId: string, qrDataUrl: string) => void;
@@ -14,6 +14,8 @@ interface SocketHandlers {
   onMessageUpdate?: (message: MessageView) => void;
   onConversation?: (conversation: ConversationView) => void;
   onSlaAlert?: (payload: SlaAlertPayload) => void;
+  /** Reaksi emoji masuk/berubah/dicabut. */
+  onReactionUpdate?: (payload: ReactionUpdatePayload) => void;
   /** Status koneksi socket — untuk indikator "live" di dashboard. */
   onConnectionChange?: (connected: boolean) => void;
 }
@@ -47,6 +49,9 @@ export function useSocket(handlers: SocketHandlers) {
     );
     socket.on("sla:alert", (p: SlaAlertPayload) =>
       ref.current.onSlaAlert?.(p),
+    );
+    socket.on("reaction:update", (p: ReactionUpdatePayload) =>
+      ref.current.onReactionUpdate?.(p),
     );
 
     return () => {

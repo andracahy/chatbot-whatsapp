@@ -36,6 +36,23 @@ export function emitMessageUpdate(botId: string, message: MessageView): void {
   io.to("admin").to(`bot:${botId}`).emit("message:update", { message });
 }
 
+// Payload reaksi emoji baru/berubah/dihapus. emoji="" berarti reaksi dicabut.
+export interface ReactionUpdatePayload {
+  messageId: string;
+  senderJid: string;
+  emoji: string;
+}
+
+// Siarkan perubahan reaksi ke dashboard (tanpa re-fetch seluruh pesan).
+export function emitReactionUpdate(
+  botId: string,
+  payload: ReactionUpdatePayload,
+): void {
+  const io = g.io;
+  if (!io) return;
+  io.to("admin").to(`bot:${botId}`).emit("reaction:update", payload);
+}
+
 // Room per-bot: admin masuk room "admin" (semua bot), operator masuk
 // "bot:{botId}" untuk tiap bot yang diizinkan. Emit ke keduanya agar
 // admin dan operator yang tepat sama-sama menerima event.

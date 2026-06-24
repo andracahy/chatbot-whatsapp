@@ -6,7 +6,7 @@ import { resolveAiConfig } from "@/lib/ai/config";
 import { buildHistory } from "@/lib/ai/memory";
 import { classifyHybrid } from "@/lib/ai/classify";
 import { persistClassification } from "@/lib/ai/classification-store";
-import { canGreetToday, markGreeted, timeGreeting } from "@/lib/ai/greeting";
+import { canGreetToday, markGreeted, personalGreeting } from "@/lib/ai/greeting";
 import { retrieveContext } from "@/lib/ai/rag";
 import { checkAutoReplyGates } from "@/lib/ai/auto-reply-gates";
 import { generateSalesReply } from "@/lib/ai/sales-reply";
@@ -22,6 +22,15 @@ export interface AutoReplyInput {
   isMentioned?: boolean;
 }
 
+export interface AutoReplyMessage {
+  text: string;
+  /** Template sistem (mis. closed-message) — JANGAN masuk memory AI. */
+  system?: boolean;
+}
+
+const plain = (texts: string[]): AutoReplyMessage[] =>
+  texts.map((text) => ({ text }));
+
 /**
  * Tentukan balasan AI untuk satu pesan masuk. Return daftar pesan yang akan
  * dikirim BERURUTAN (mis. [salam harian, balasan AI]) — array kosong = bot diam.
@@ -29,7 +38,7 @@ export interface AutoReplyInput {
  */
 export async function generateAutoReply(
   input: AutoReplyInput,
-): Promise<string[]> {
+): Promise<AutoReplyMessage[]> {
   const { conversation, message } = input;
   try {
     const bot = await prisma.bot.findUnique({
@@ -44,21 +53,36 @@ export async function generateAutoReply(
       bot,
       isMentioned: input.isMentioned,
     });
-    if (!gate.passed) return gate.earlyReply;
+    // earlyReply = closed-message jam kerja (template sistem) → system:true agar
+    // tidak mengkontaminasi memory AI (lihat memory.ts / system-origin.ts).
+    if (!gate.passed)
+      return gate.earlyReply.map((text) => ({ text, system: true }));
+
+    // Salam harian: bubble TERPISAH, sekali/hari (kalender WIB) pada kontak
+    // pertama hari itu — berlaku SEMUA role. Nama dari display name percakapan.
+    // system:true → tidak masuk memory AI (biar model tak meniru sapaan).
+    // HANYA chat DIRECT: greeting personal tak relevan untuk grup (bot di grup
+    // hanya balas saat di-@mention, sapaan harian malah jadi noise).
+    const lead: AutoReplyMessage[] = [];
+    if (conversation.type === "DIRECT" && canGreetToday(conversation.lastGreetedAt)) {
+      lead.push({ text: personalGreeting(conversation.name), system: true });
+      void markGreeted(conversation.id);
+    }
 
     // Bot role SALES: delegasi ke handler khusus (customer check + registration + cart).
+    // generateSalesReply sudah return AutoReplyMessage[] (bisa tandai system, mis. data login).
     if (bot.role === "SALES") {
-      return generateSalesReply({ conversation, message, bot, isMentioned: input.isMentioned });
+      return [...lead, ...(await generateSalesReply({ conversation, message, bot, isMentioned: input.isMentioned }))];
     }
 
     // Bot role SUPPORT: langsung ke model technical-support-alvamitra (prompt built-in).
     if (bot.role === "SUPPORT") {
-      return generateSupportReply({ conversation, message, bot, isMentioned: input.isMentioned });
+      return [...lead, ...plain(await generateSupportReply({ conversation, message, bot, isMentioned: input.isMentioned }))];
     }
 
     // Bot role ADMIN: langsung ke model admin-bogor-cctv (prompt built-in).
     if (bot.role === "ADMIN") {
-      return generateAdminReply({ conversation, message, bot, isMentioned: input.isMentioned });
+      return [...lead, ...plain(await generateAdminReply({ conversation, message, bot, isMentioned: input.isMentioned }))];
     }
 
     const config = resolveAiConfig(bot.aiConfig);
@@ -72,13 +96,8 @@ export async function generateAutoReply(
       result: cls,
     });
 
-    // Salam harian: pesan terpisah, sekali per hari, pada kontak pertama
-    // (apa pun intent-nya). Tidak menggantikan balasan — keduanya dikirim.
+    // Salam harian sudah disiapkan di `lead` (prepend ke balasan apa pun intent).
     const messages: string[] = [];
-    if (canGreetToday(conversation.lastGreetedAt)) {
-      messages.push(timeGreeting());
-      void markGreeted(conversation.id);
-    }
 
     // Human-in-the-loop: user minta manusia → jeda AI & serahkan ke agent.
     if (cls.needsHuman) {
@@ -87,7 +106,7 @@ export async function generateAutoReply(
         data: { takenOver: true },
       });
       messages.push("Baik, saya teruskan ke tim kami. Mohon tunggu sebentar ya 🙏");
-      return messages;
+      return [...lead, ...plain(messages)];
     }
 
     const history = await buildHistory(
@@ -112,7 +131,7 @@ export async function generateAutoReply(
     });
     const reply = result.content?.trim();
     if (reply) messages.push(reply);
-    return messages;
+    return [...lead, ...plain(messages)];
   } catch (err) {
     logger.error({ err, botId: conversation.botId }, "auto-reply gagal");
     return [];

@@ -6,7 +6,6 @@ import { setIo, createSocketEmitter } from "@/lib/realtime";
 import { initBotManager } from "@/lib/baileys/bot-manager";
 import { prisma } from "@/lib/db";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
-import { rehydratePending } from "@/lib/sla/tracker";
 import { startSlaMonitor } from "@/lib/sla/monitor";
 import { startBackgroundJobs } from "@/lib/scheduler";
 
@@ -84,9 +83,11 @@ async function main() {
   // Reconnect bot yang sebelumnya aktif.
   await botManager.start();
 
-  // SLA: pulihkan antrian pending dari DB + jalankan loop monitor (alert,
-  // dead-air sweep, snapshot harian).
-  await rehydratePending();
+  // SLA: SENGAJA reset antrian pending saat boot (mulai fresh, tidak rehydrate).
+  // Saat app down, balasan agent (mis. dari HP) belum ter-sync dari WhatsApp →
+  // rehydrate akan menandai chat yang SUDAH dibalas sebagai "menunggu balasan"
+  // (false pending). Mulai fresh: hanya track pesan masuk BARU setelah up.
+  // Riwayat metrik & dead-air tetap dari DB (tidak terpengaruh).
   startSlaMonitor(emitter);
   startBackgroundJobs(); // skoring batch + deteksi insight berkala
 

@@ -28,6 +28,9 @@ export function MessageBubble({
 }) {
   const mine = m.fromMe;
   const canAct = mine && !m.revoked && (Boolean(onEdit) || Boolean(onDelete));
+  // Sticker tanpa caption/quote → tampil tanpa "gelembung" (transparan), ala WA.
+  const bare =
+    !m.revoked && m.type === "STICKER" && !m.text && !m.quotedText && !m.quotedSender;
   return (
     <div className={`group flex items-center gap-1 ${mine ? "justify-end" : "justify-start"}`}>
       {canAct && (
@@ -37,42 +40,78 @@ export function MessageBubble({
           onDelete={onDelete}
         />
       )}
-      <div
-        className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
-          mine
-            ? "rounded-br-sm bg-brand text-brand-ink"
-            : "rounded-bl-sm border border-line bg-surface text-ink"
-        }`}
-      >
-        {isGroup && !mine && m.senderName && (
-          <p className="mb-0.5 text-xs font-medium text-brand">
-            {m.senderName}
-          </p>
-        )}
-        {m.revoked ? (
-          <p className="italic opacity-70">🚫 pesan ditarik</p>
-        ) : (
-          <>
-            {(m.quotedText || m.quotedSender) && (
-              <QuotedPreview
-                sender={m.quotedSender}
-                text={m.quotedText}
-                mine={mine}
-              />
-            )}
-            <MessageContent m={m} mine={mine} />
-            {m.text && (
-              <p className="whitespace-pre-wrap break-words">{m.text}</p>
-            )}
-          </>
-        )}
-        <p
-          className={`mt-1 text-right text-[10px] ${mine ? "text-brand-ink/60" : "text-faint"}`}
+      {/* Bungkus bubble + reactions agar max-w berlaku untuk keduanya */}
+      <div className={`flex flex-col gap-0.5 ${bare ? "max-w-[45%]" : "max-w-[75%]"} ${mine ? "items-end" : "items-start"}`}>
+        <div
+          className={
+            bare
+              ? ""
+              : `w-full rounded-2xl px-3 py-2 text-sm ${
+                  mine
+                    ? "rounded-br-sm bg-chat-out text-white"
+                    : "rounded-bl-sm border border-line bg-surface text-ink"
+                }`
+          }
         >
-          {m.editedAt && !m.revoked && <span className="mr-1">diedit ·</span>}
-          {fmtTime(m.timestamp)}
-        </p>
+          {isGroup && !mine && m.senderName && (
+            <p className="mb-0.5 text-xs font-medium text-brand">
+              {m.senderName}
+            </p>
+          )}
+          {m.revoked ? (
+            <p className="italic opacity-70">🚫 pesan ditarik</p>
+          ) : (
+            <>
+              {(m.quotedText || m.quotedSender) && (
+                <QuotedPreview
+                  sender={m.quotedSender}
+                  text={m.quotedText}
+                  mine={mine}
+                />
+              )}
+              <MessageContent m={m} mine={mine} />
+              {m.text && (
+                <p className="whitespace-pre-wrap break-words">{m.text}</p>
+              )}
+            </>
+          )}
+          <p
+            className={`mt-1 text-right text-[10px] ${mine && !bare ? "text-white/60" : "text-faint"}`}
+          >
+            {m.editedAt && !m.revoked && <span className="mr-1">diedit ·</span>}
+            {fmtTime(m.timestamp)}
+          </p>
+        </div>
+        {m.reactions.length > 0 && <ReactionBadges reactions={m.reactions} mine={mine} />}
       </div>
+    </div>
+  );
+}
+
+// Agregasi emoji → hitung berapa orang bereaksi dengan emoji yang sama.
+function ReactionBadges({
+  reactions,
+  mine,
+}: {
+  reactions: MessageView["reactions"];
+  mine: boolean;
+}) {
+  const counts = new Map<string, number>();
+  for (const r of reactions) {
+    counts.set(r.emoji, (counts.get(r.emoji) ?? 0) + 1);
+  }
+  return (
+    <div className={`flex flex-wrap gap-1 ${mine ? "justify-end" : "justify-start"}`}>
+      {[...counts.entries()].map(([emoji, count]) => (
+        <span
+          key={emoji}
+          className="flex items-center gap-0.5 rounded-full border border-line bg-surface px-1.5 py-0.5 text-xs shadow-sm"
+          title={`${count} reaksi`}
+        >
+          {emoji}
+          {count > 1 && <span className="text-[10px] text-faint">{count}</span>}
+        </span>
+      ))}
     </div>
   );
 }
@@ -154,14 +193,14 @@ function QuotedPreview({
     <div
       className={`mb-1 overflow-hidden rounded-md border-l-[3px] py-1 pl-2 pr-2 ${
         mine
-          ? "border-brand-ink/50 bg-black/10"
+          ? "border-white/40 bg-black/20"
           : "border-brand bg-surface-2"
       }`}
     >
       {sender && (
         <p
           className={`truncate text-xs font-medium ${
-            mine ? "text-brand-ink/80" : "text-brand"
+            mine ? "text-white/85" : "text-brand"
           }`}
         >
           {sender}
@@ -178,7 +217,9 @@ function MessageContent({ m, mine }: { m: MessageView; mine: boolean }) {
   // Media belum diunduh (mis. dari riwayat) -> placeholder tipe yang rapi.
   if (!m.hasMedia) {
     const label =
-      m.type === "IMAGE" || m.type === "STICKER"
+      m.type === "STICKER"
+        ? "🩷 Stiker"
+        : m.type === "IMAGE"
         ? "🖼️ Foto"
         : m.type === "VIDEO"
           ? "🎬 Video"
@@ -198,7 +239,18 @@ function MessageContent({ m, mine }: { m: MessageView; mine: boolean }) {
   }
 
   const url = `/api/media/${m.id}`;
-  if (m.type === "IMAGE" || m.type === "STICKER") {
+  // Sticker WebP: tampil apa adanya (transparan, tak dipotong, ukuran kecil).
+  if (m.type === "STICKER") {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt="Stiker"
+        className="mb-1 max-h-32 w-auto object-contain"
+      />
+    );
+  }
+  if (m.type === "IMAGE") {
     return (
       <a href={url} target="_blank" rel="noreferrer" className="block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -245,7 +297,7 @@ function DocTile({
     >
       <span
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${
-          mine ? "bg-brand-ink/15 text-brand-ink" : "bg-brand-soft text-brand"
+          mine ? "bg-white/15 text-white" : "bg-brand-soft text-brand"
         }`}
       >
         {ext || "FILE"}
@@ -270,8 +322,8 @@ export function AudioNote({ url, mine }: { url: string; mine: boolean }) {
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
 
-  const accent = mine ? "bg-brand-ink" : "bg-brand";
-  const track = mine ? "bg-brand-ink/25" : "bg-surface-3";
+  const accent = mine ? "bg-white" : "bg-brand";
+  const track = mine ? "bg-white/30" : "bg-surface-3";
   const pct = dur > 0 ? (cur / dur) * 100 : 0;
 
   function toggle() {
@@ -306,7 +358,7 @@ export function AudioNote({ url, mine }: { url: string; mine: boolean }) {
         onClick={toggle}
         aria-label={playing ? "Jeda" : "Putar"}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm ${
-          mine ? "bg-brand-ink/15 text-brand-ink" : "bg-brand-soft text-brand"
+          mine ? "bg-white/15 text-white" : "bg-brand-soft text-brand"
         }`}
       >
         {playing ? "❚❚" : "▶"}

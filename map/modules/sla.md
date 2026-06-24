@@ -2,7 +2,7 @@
 
 > **Tanggung jawab**: Ukur kecepatan balasan **MANUSIA**, antrian "Belum Dibalas"
 > realtime, deteksi percakapan terbengkalai, dan rollup performa harian.
-> **Last updated**: 2026-06-18
+> **Last updated**: 2026-06-24
 
 ## Lokasi
 - Source: `src/lib/sla/` — `tracker.ts` (inti), `monitor.ts` (loop 30s),
@@ -16,6 +16,7 @@
 | Export | Tipe | Dipakai oleh |
 |---|---|---|
 | `trackMessage(conversation, message)` | fn (tak throw) | bot-manager saat pesan live |
+| `reconcileAfterRevoke(conversation)` | fn → bool (tak throw) | bot-handler saat pesan ditarik |
 | `rehydratePending()` | fn → count | server.ts boot |
 | `getPendingSnapshot(botIds?)` | fn → `PendingBurst[]` | monitor |
 | `getPendingView(botIds?)` | fn → `SlaPendingItem[]` (elapsedMs jam-kerja + `ticking`) | `/api/sla/pending` |
@@ -91,6 +92,11 @@
   tak terkirim terpisah bila langsung breach. Ini perilaku yang diharapkan.
 
 ## Gotchas
+- **Revoke pesan direkonsiliasi** (`reconcileAfterRevoke`, dipanggil dari handler
+  `messages.update`): customer tarik pesan → cek pesan masuk non-revoked setelah balasan
+  keluar terakhir. Tak ada → burst dibuang (tak lagi "Belum Dibalas"); masih ada → `inboundAt`
+  digeser ke pesan masuk tertua yang hidup. Tanpa ini burst menggantung tanpa isi. Dashboard
+  ikut refetch via `onMessageUpdate` (revoke = `message:update`, bukan `message:new`/`sla:alert`).
 - **Perubahan toggle AI/takeover baru berdampak pada pesan BERIKUTNYA** (atau setelah
   restart via rehydrate). Burst hanya terbentuk saat ada pesan customer menunggu
   balasan manusia (pesan terakhir INBOUND).

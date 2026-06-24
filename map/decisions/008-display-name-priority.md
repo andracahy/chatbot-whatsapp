@@ -16,6 +16,12 @@ Resolusi dengan **rank prioritas** (disimpan di `Conversation.nameSource`):
 4. nomor telepon · 5. JID/LID — **fallback di UI** (`name ?? phoneNumber ?? jidUser`)
 
 Aturan kunci:
+- **Nama numerik ditolak** (update 2026-06-24): WA mengirim nomor ter-mask privasi
+  ("+62••••••06") sebagai `name` kontak yang TAK tersimpan di address-book bot. Itu bukan
+  nama → `isNumericName()` (`lib/phone.ts`, ada digit tanpa huruf) menyaringnya di contact-sync
+  (`persistContacts`) DAN resolusi (`pickName`: kontak + pushName). Hasil: fallback ke nomor
+  PENUH di UI (lebih berguna utk CS) ketimbang nomor disensor. Migrasi `20260624080000` bersihkan
+  data lama (`name`/`nameSource` → null bila numerik).
 - **Match Alvamitra by NOMOR TELEPON** (`Nomor_Telpon`), BUKAN LID. Kolom `lid`
   ada di tabel tapi **kosong di semua 2787 baris** (dicek 2026-06-18). Nomor
   dinormalisasi (buang `+`/spasi/`-`, kandidat `62/0/polos`) di kedua sisi.

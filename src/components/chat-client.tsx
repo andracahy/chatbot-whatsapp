@@ -13,6 +13,7 @@ import {
   type MessageView,
 } from "@/lib/types";
 import { useSocket } from "@/hooks/use-socket";
+import type { ReactionUpdatePayload } from "@/lib/realtime";
 import { BotFilter } from "@/components/bot-filter";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { MessageThread } from "@/components/chat/message-thread";
@@ -122,8 +123,23 @@ export default function ChatClient({
     },
     onMessageUpdate: (m) => {
       if (selectedRef.current && m.conversationId === selectedRef.current.id) {
-        setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
+        // Pertahankan reactions yang sudah ada (message:update = edit/revoke, bukan reaksi).
+        setMessages((prev) =>
+          prev.map((x) => (x.id === m.id ? { ...m, reactions: x.reactions } : x)),
+        );
       }
+    },
+    onReactionUpdate: ({ messageId, senderJid, emoji }: ReactionUpdatePayload) => {
+      setMessages((prev) =>
+        prev.map((x) => {
+          if (x.id !== messageId) return x;
+          const filtered = x.reactions.filter((r) => r.senderJid !== senderJid);
+          return {
+            ...x,
+            reactions: emoji ? [...filtered, { senderJid, emoji }] : filtered,
+          };
+        }),
+      );
     },
   });
 
@@ -505,6 +521,40 @@ export default function ChatClient({
     void applyBlock({ method: "DELETE" }, { blocked: false, blockScope: null });
   }
 
+  // Reset konteks AI (non-destruktif): set memoryResetAt → AI lupa giliran lama,
+  // transkrip tetap utuh. Endpoint: DELETE /memory.
+  async function onResetMemory() {
+    if (!selected) return;
+    if (!confirm("Reset konteks AI untuk percakapan ini? Transkrip tetap utuh."))
+      return;
+    try {
+      const res = await fetch(`/api/conversations/${selected.id}/memory`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Gagal mereset konteks AI");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mereset konteks AI");
+    }
+  }
+
+  // Hapus percakapan (destruktif): pesan ikut terhapus via cascade. Tutup thread
+  // & buang dari daftar. Endpoint: DELETE /[id].
+  async function onDeleteConversation() {
+    if (!selected) return;
+    if (!confirm("Hapus percakapan ini beserta semua pesannya? Tidak bisa dibatalkan."))
+      return;
+    const id = selected.id;
+    try {
+      const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Gagal menghapus percakapan");
+      setSelected(null);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      setResults((prev) => (prev ? prev.filter((c) => c.id !== id) : prev));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menghapus percakapan");
+    }
+  }
+
   // Export transkrip ke CSV: endpoint ber-attachment, cukup picu unduhan via anchor.
   function onExport() {
     if (!selected) return;
@@ -577,6 +627,8 @@ export default function ChatClient({
           onUnblock={onUnblock}
           onExport={onExport}
           onExportCall={() => setCrmExportOpen(true)}
+          onResetMemory={onResetMemory}
+          onDeleteConversation={onDeleteConversation}
           onEditMessage={startEdit}
           onDeleteMessage={deleteMessage}
           onCancelEdit={cancelEdit}

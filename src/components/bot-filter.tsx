@@ -11,6 +11,7 @@ const DOT: Record<BotStatus, string> = {
   CONNECTING: "bg-info",
   DISCONNECTED: "bg-faint",
   LOGGED_OUT: "bg-danger",
+  ERROR: "bg-danger",
 };
 
 export function BotFilter({

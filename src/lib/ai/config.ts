@@ -19,6 +19,8 @@ export function resolveAiConfig(
     fallbackProviders,
     model,
     systemPrompt: botConfig?.systemPrompt ?? "",
-    temperature: botConfig?.temperature ?? 0.7,
+    // Temperature tak lagi per-bot: auto-reply override per intent (lib/ai/intent.ts);
+    // support/admin pakai default tetap ini.
+    temperature: 0.7,
   };
 }

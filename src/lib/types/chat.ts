@@ -23,6 +23,11 @@ export interface ConversationView {
   unreadCount: number;
 }
 
+export interface ReactionView {
+  senderJid: string;
+  emoji: string;
+}
+
 export interface MessageView {
   id: string;
   conversationId: string;
@@ -39,6 +44,7 @@ export interface MessageView {
   editedAt: string | null;
   revoked: boolean;
   timestamp: string;
+  reactions: ReactionView[];
 }
 
 // `blockScope` dihitung di pemanggil (butuh query AccessControl). Default null agar
@@ -70,7 +76,10 @@ export function toConversationView(
   };
 }
 
-export function toMessageView(m: Message): MessageView {
+export function toMessageView(
+  m: Message,
+  reactions: { senderJid: string; emoji: string }[] = [],
+): MessageView {
   return {
     id: m.id,
     conversationId: m.conversationId,
@@ -87,5 +96,6 @@ export function toMessageView(m: Message): MessageView {
     editedAt: m.editedAt?.toISOString() ?? null,
     revoked: m.revoked,
     timestamp: m.timestamp.toISOString(),
+    reactions,
   };
 }

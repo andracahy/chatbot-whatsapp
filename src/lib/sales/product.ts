@@ -113,13 +113,25 @@ const FEATURE_PHRASES: Array<[RegExp, string]> = [
 
 const SPEC_TOKENS = new Set([...BRANDS, ...RESOLUTIONS, ...TYPES, ...LOCATIONS]);
 
+// Sinonim Indonesia → tag (kosakata search). Fallback rule-based saat AI
+// tag-extraction tak tersedia, mis. "gudang" → warehouse.
+const ID_SYNONYMS: Record<string, string> = {
+  gudang: "warehouse",
+  parkir: "parking",
+  parkiran: "parking",
+  luar: "outdoor",
+  dalam: "indoor",
+  malam: "night vision",
+  gelap: "night vision",
+};
+
 /** True bila teks memuat spesifikasi produk (brand/resolusi/tipe/lokasi/fitur). */
 export function hasProductSpecs(text: string): boolean {
   if (FEATURE_PHRASES.some(([re]) => re.test(text))) return true;
   return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .some((w) => SPEC_TOKENS.has(w));
+    .some((w) => SPEC_TOKENS.has(w) || w in ID_SYNONYMS);
 }
 
 /** Ekstrak tag pencarian terstruktur dari pesan customer (maks 5). */
@@ -128,6 +140,8 @@ export function extractSearchTags(text: string): string[] {
   for (const [re, tag] of FEATURE_PHRASES) if (re.test(text) && !tags.includes(tag)) tags.push(tag);
   for (const w of text.toLowerCase().split(/[^a-z0-9]+/)) {
     if (SPEC_TOKENS.has(w) && !tags.includes(w)) tags.push(w);
+    const syn = ID_SYNONYMS[w];
+    if (syn && !tags.includes(syn)) tags.push(syn);
   }
   return tags.slice(0, 5);
 }
@@ -173,6 +187,8 @@ function mapNestedStockProduct(p: NestedStockProduct): SalesProduct {
  */
 export async function searchProducts(opts: {
   keyword: string;
+  /** Tag siap pakai (mis. dari AI tag-extraction). Bila kosong → diekstrak dari keyword. */
+  tags?: string[];
   limit?: number;
   customer?: AlvamitraCustomer;
 }): Promise<SalesProduct[]> {
@@ -181,7 +197,7 @@ export async function searchProducts(opts: {
   const { customer } = opts;
 
   if (base && customer) {
-    const tags = extractSearchTags(opts.keyword);
+    const tags = opts.tags?.length ? opts.tags : extractSearchTags(opts.keyword);
     if (tags.length > 0) {
       const viaTags = await _searchByTags(base, customer, tags, limit);
       if (viaTags.length > 0) return viaTags;

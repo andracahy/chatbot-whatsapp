@@ -15,7 +15,10 @@ export async function GET(
     where: { conversationId: id },
     orderBy: { timestamp: "asc" },
     take: 500,
+    include: { reactions: { where: { emoji: { not: "" } } } },
   });
 
-  return NextResponse.json({ messages: messages.map(toMessageView) });
+  return NextResponse.json({
+    messages: messages.map((m) => toMessageView(m, m.reactions)),
+  });
 }

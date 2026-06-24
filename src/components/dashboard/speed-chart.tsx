@@ -53,8 +53,14 @@ export default function SpeedChart({ sla, thresholds }: SpeedChartProps) {
             </span>
           </div>
         </div>
-        <div className="flex items-stretch gap-2 text-xs">
-          <div className={`rounded-lg border px-3 py-1 ${sla && sla.summary.breaches > 0 ? "border-danger/30 bg-danger-soft" : "border-line bg-bg-soft"}`}>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-lg border border-brand/30 bg-brand-soft px-3 py-1 text-center">
+            <div className="text-[10px] uppercase tracking-wide text-muted">Cepat</div>
+            <div className="text-base font-semibold tabular-nums text-brand">
+              {sla?.summary.fast ?? 0}
+            </div>
+          </div>
+          <div className={`rounded-lg border px-3 py-1 text-center ${sla && sla.summary.breaches > 0 ? "border-danger/30 bg-danger-soft" : "border-line bg-bg-soft"}`}>
             <div className="text-[10px] uppercase tracking-wide text-muted">Terlambat</div>
             <div className={`text-base font-semibold tabular-nums ${sla && sla.summary.breaches > 0 ? "text-danger" : "text-faint"}`}>
               {sla?.summary.breaches ?? 0}

@@ -36,8 +36,9 @@ Urutan dipilih agar cek murah (no-DB/no-API) menyaring duluan:
 6. `resolveAiConfig.enabled===false` → [] (**default OFF per-bot**)
 7. di luar jam kerja → `[closedMessage]` bila ada, kalau tidak []
 8. `classifyHybrid` → set temperature & needsHuman (+ audit async)
-9. **Salam harian** (`canGreetToday`): push `timeGreeting()` sbg pesan TERPISAH +
+9. **Salam harian** (`canGreetToday`): push `personalGreeting()` sbg pesan TERPISAH +
    `markGreeted`. Lepas dari intent; sekali per hari kalender WIB (kontak pertama).
+   **HANYA `type==="DIRECT"`** — grup di-skip (sapaan personal jadi noise di grup).
 10. `needsHuman` → set `takenOver=true` + push pesan estafet → return
 11. `buildHistory` + (opsional) RAG → `generateReply` → push balasan AI
 

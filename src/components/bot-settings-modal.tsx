@@ -69,7 +69,6 @@ export function BotSettingsModal({ bot, onClose, onSaved }: Props) {
   const [aiEnabled, setAiEnabled] = useState(bot.ai.enabled);
   const [model, setModel] = useState(bot.ai.model ?? "");
   const [systemPrompt, setSystemPrompt] = useState(bot.ai.systemPrompt ?? "");
-  const [temperature, setTemperature] = useState(bot.ai.temperature);
   const [groupMention, setGroupMention] = useState(bot.groupMentionEnabled);
 
   const wh = bot.workingHours;
@@ -117,7 +116,6 @@ export function BotSettingsModal({ bot, onClose, onSaved }: Props) {
             enabled: aiEnabled,
             model: model.trim() || null,
             systemPrompt: systemPrompt.trim() || null,
-            temperature,
           },
         }),
       });
@@ -223,27 +221,6 @@ export function BotSettingsModal({ bot, onClose, onSaved }: Props) {
                 </div>
               </>
             )}
-            <div className="space-y-1.5">
-              <label className="flex items-center justify-between label">
-                <span>Temperature</span>
-                <span className="rounded-md bg-brand-soft px-1.5 py-0.5 font-mono text-xs text-brand">
-                  {temperature.toFixed(1)}
-                </span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={1.5}
-                step={0.1}
-                value={temperature}
-                onChange={(e) => setTemperature(Number(e.target.value))}
-                className="w-full accent-brand"
-              />
-              <div className="flex justify-between text-[10px] uppercase tracking-wide text-faint">
-                <span>Presisi</span>
-                <span>Kreatif</span>
-              </div>
-            </div>
           </section>
 
           {/* Grup */}

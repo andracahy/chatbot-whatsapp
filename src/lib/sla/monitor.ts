@@ -17,6 +17,8 @@ import { runInsightDetection } from "@/lib/insights/detector";
 
 const INTERVAL_MS = Number(process.env.SLA_MONITOR_INTERVAL_MS) || 30_000;
 const DEAD_AIR_EVERY_MS = 15 * 60_000;
+// Jeda sweep dead-air PERTAMA setelah boot (interval rutin tetap 15 mnt).
+const DEAD_AIR_BOOT_DELAY_MS = Number(process.env.SLA_DEAD_AIR_BOOT_DELAY_MS) || 60_000; // 1 mnt
 
 const logger = pino({ level: "error" });
 const g = globalThis as unknown as { slaMonitor?: NodeJS.Timeout };
@@ -84,6 +86,11 @@ async function tick(emitter: RealtimeEmitter): Promise<void> {
 export function startSlaMonitor(emitter: RealtimeEmitter): void {
   if (g.slaMonitor) return; // idempoten
   lastSnapshotDay = todayWIB();
+  // Tunda sweep dead-air pertama ~1 mnt setelah boot (sebelumnya 15 mnt): cukup
+  // beri jeda bot reconnect & sync riwayat agar chat yang dibalas saat down tak
+  // ke-flag palsu, tapi SLA cepat aktif lagi pasca-restart. Mundurkan penanda
+  // agar syarat sweep (`> DEAD_AIR_EVERY_MS`) terpenuhi setelah boot-delay.
+  lastDeadAirAt = Date.now() - DEAD_AIR_EVERY_MS + DEAD_AIR_BOOT_DELAY_MS;
   g.slaMonitor = setInterval(() => void tick(emitter), INTERVAL_MS);
   // Jangan blok graceful shutdown.
   g.slaMonitor.unref?.();

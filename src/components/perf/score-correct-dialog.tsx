@@ -82,18 +82,26 @@ export default function ScoreCorrectDialog({
           </button>
         </div>
 
-        <div className="space-y-3 px-5 py-5">
+        <div className="space-y-4 px-5 py-5">
           {FIELDS.map((f) => (
-            <div key={f.key} className="flex items-center justify-between gap-3">
-              <label className="text-sm text-ink">{f.label}</label>
+            <div key={f.key} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor={`score-${f.key}`} className="text-sm text-ink">
+                  {f.label}
+                </label>
+                <span className="min-w-[2.75rem] rounded-md bg-surface-2 px-2 py-0.5 text-right text-sm font-semibold tabular-nums text-brand">
+                  {vals[f.key]}
+                </span>
+              </div>
               <input
-                type="number"
+                id={`score-${f.key}`}
+                type="range"
                 min={0}
                 max={5}
                 step={0.5}
                 value={vals[f.key]}
                 onChange={(e) => set(f.key, Number(e.target.value))}
-                className="input w-24 text-right tabular-nums"
+                className="w-full cursor-pointer accent-brand"
               />
             </div>
           ))}

@@ -41,3 +41,14 @@ export function timeGreeting(now: Date = new Date()): string {
   const period = h < 11 ? "pagi" : h < 15 ? "siang" : h < 19 ? "sore" : "malam";
   return `Selamat ${period}! 👋`;
 }
+
+// Sapaan personal "Selamat <waktu>, Kak <nama>! 😊". Nama dari display name
+// percakapan. Bila nama kosong / berupa nomor → fallback tanpa nama.
+export function personalGreeting(name?: string | null, now: Date = new Date()): string {
+  const h = hourInZone(now);
+  const period = h < 11 ? "pagi" : h < 15 ? "siang" : h < 19 ? "sore" : "malam";
+  const clean = name?.trim();
+  const isPhone = clean ? /^[\d\s+()-]+$/.test(clean) : true;
+  if (!clean || isPhone) return `Selamat ${period}! 👋`;
+  return `Selamat ${period}, Kak ${clean}! 😊`;
+}

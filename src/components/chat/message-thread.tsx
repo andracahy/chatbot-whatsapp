@@ -3,6 +3,7 @@
 import { type RefObject } from "react";
 import type { ConversationView, MessageView } from "@/lib/types";
 import { BlockMenu } from "@/components/block-menu";
+import { ConvActionsMenu } from "./conv-actions-menu";
 import { ConvAvatar } from "./conv-avatar";
 import { DaySeparator, MessageBubble } from "./message-bubble";
 import { StagedPreview, type StagedFile } from "./staged-preview";
@@ -43,6 +44,8 @@ type Props = {
   onUnblock: () => void;
   onExport: () => void;
   onExportCall: () => void;
+  onResetMemory: () => void;
+  onDeleteConversation: () => void;
   onEditMessage: (m: MessageView) => void;
   onDeleteMessage: (m: MessageView) => void;
   onCancelEdit: () => void;
@@ -74,6 +77,8 @@ export function MessageThread({
   onUnblock,
   onExport,
   onExportCall,
+  onResetMemory,
+  onDeleteConversation,
   onEditMessage,
   onDeleteMessage,
   onCancelEdit,
@@ -91,8 +96,9 @@ export function MessageThread({
           <div className="flex items-center gap-3 border-b border-line bg-bg-soft/70 px-3 py-2.5 backdrop-blur sm:px-4">
             <button
               onClick={onBack}
-              className="-ml-1 shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink md:hidden"
-              aria-label="Kembali"
+              className="-ml-1 flex shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink"
+              aria-label="Kembali ke daftar percakapan"
+              title="Kembali (Esc)"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -172,26 +178,10 @@ export function MessageThread({
                 <path d="M20 15.5v3a2 2 0 0 1-2.2 2 18 18 0 0 1-7.8-2.8 17.5 17.5 0 0 1-5.4-5.4A18 18 0 0 1 1.8 2.5 2 2 0 0 1 3.8 3h2.7a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2L7.3 12a14 14 0 0 0 4.7 4.7l.8-1.3a2 2 0 0 1 2-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2Z" />
               </svg>
             </button>
-            <button
-              onClick={onBack}
-              className="hidden shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink md:flex"
-              aria-label="Tutup percakapan"
-              title="Tutup (Esc)"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  d="M18 6L6 18M6 6l12 12"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
+            <ConvActionsMenu
+              onResetMemory={onResetMemory}
+              onDelete={onDeleteConversation}
+            />
           </div>
 
           {/* Daftar pesan */}

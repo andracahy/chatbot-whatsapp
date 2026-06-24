@@ -36,3 +36,16 @@ export function phoneFromJid(jid: string | null | undefined): string | null {
   const d = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
   return d || null;
 }
+
+/**
+ * Apakah string ini sebenarnya cuma NOMOR (polos atau ter-mask privasi WhatsApp,
+ * mis. "+62••••••06") — BUKAN nama asli. WA mengirim nomor ter-mask sebagai `name`
+ * kontak yang tak tersimpan; itu tak berguna sebagai display name (lebih baik
+ * fallback ke nomor penuh). True bila TANPA huruf tapi mengandung digit.
+ */
+export function isNumericName(raw: string | null | undefined): boolean {
+  const s = (raw ?? "").trim();
+  if (!s) return false;
+  if (/\p{L}/u.test(s)) return false; // ada huruf (latin/non-latin) → nama asli
+  return /\d/.test(s); // sisanya: hanya +, spasi, -, titik/•, dan digit
+}

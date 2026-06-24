@@ -72,6 +72,9 @@ export default function ActiveChats({ active, isAdmin, onBlacklist }: ActiveChat
                   {a.name ?? `+${jidUser(a.remoteJid)}`}
                 </h3>
               </div>
+              {a.botName && (
+                <div className="mt-0.5 truncate text-[10px] text-muted">Bot: {a.botName}</div>
+              )}
               <div className="mt-1 text-[11px] text-faint">{fmtAgo(a.lastMessageAt)}</div>
             </div>
           ))}

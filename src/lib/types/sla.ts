@@ -7,6 +7,7 @@ export type SlaTier = "ok" | "warning" | "breach";
 export interface SlaPendingItem {
   conversationId: string;
   botId: string;
+  botName: string | null;
   remoteJid: string;
   name: string | null;
   lastText: string | null;
@@ -20,6 +21,7 @@ export interface SlaPendingItem {
 export interface SlaActiveItem {
   conversationId: string;
   botId: string;
+  botName: string | null;
   remoteJid: string;
   name: string | null;
   lastText: string | null;

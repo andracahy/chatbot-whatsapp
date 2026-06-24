@@ -36,11 +36,25 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Input tidak valid" }, { status: 400 });
   }
   const { role, systemPrompt } = parsed.data;
-  const existing = await prisma.scoringPrompt.findUnique({ where: { role } });
-  const row = await prisma.scoringPrompt.upsert({
+  // Versi baru = MAX riwayat + 1 (bukan dari pointer aktif) — supaya setelah rollback
+  // ke versi lama, edit berikutnya tetap nomor unik baru, bukan menabrak versi lama.
+  const maxRow = await prisma.scoringPromptVersion.findFirst({
     where: { role },
-    create: { role, systemPrompt, version: 1, updatedBy: admin.username },
-    update: { systemPrompt, version: (existing?.version ?? 0) + 1, updatedBy: admin.username },
+    orderBy: { version: "desc" },
+    select: { version: true },
   });
+  const nextVersion = (maxRow?.version ?? 0) + 1;
+  // Atomik: update pointer aktif + catat versi baru ke riwayat (rollback = simpan
+  // ulang teks lama → versi baru, tak destruktif).
+  const [row] = await prisma.$transaction([
+    prisma.scoringPrompt.upsert({
+      where: { role },
+      create: { role, systemPrompt, version: nextVersion, updatedBy: admin.username },
+      update: { systemPrompt, version: nextVersion, updatedBy: admin.username },
+    }),
+    prisma.scoringPromptVersion.create({
+      data: { role, version: nextVersion, systemPrompt, updatedBy: admin.username },
+    }),
+  ]);
   return NextResponse.json({ role: row.role, systemPrompt: row.systemPrompt, version: row.version });
 }

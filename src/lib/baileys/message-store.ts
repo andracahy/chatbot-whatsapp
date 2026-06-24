@@ -21,6 +21,7 @@ import { resolveInitialName, resolveSenderName } from "@/lib/baileys/display-nam
 import { avatarStale, refreshAvatar } from "@/lib/baileys/avatar";
 import { getLidMapping } from "@/lib/baileys/lid-utils";
 import { takeOperatorSent } from "@/lib/baileys/operator-origin";
+import { takeSystemSent } from "@/lib/baileys/system-origin";
 import { phoneFromJid } from "@/lib/phone";
 
 const logger = pino({ level: "error" });
@@ -88,6 +89,51 @@ function extractContent(message: WAMessage["message"]): ExtractedContent | null 
     };
 
   return null; // protocolMessage, reactionMessage, dll -> abaikan
+}
+
+// Identitas pengirim reaksi (untuk dedup). fromMe = bot/operator; grup pakai
+// participant; direct pakai remoteJid (nomor lawan bicara).
+function reactionSenderJid(key: WAMessageKey): string {
+  if (key.fromMe) return "me";
+  return key.participant ?? key.remoteJid ?? "unknown";
+}
+
+// Reaksi emoji dari event `messages.reaction`. emoji kosong "" = reaksi dicabut.
+// targetKey = pesan yang direaksi; reactionKey = identitas pengirim reaksi.
+// Return data reaksi, null bila pesan target tidak ada di DB.
+export async function persistReaction(opts: {
+  botId: string;
+  targetKey: WAMessageKey;
+  reactionKey: WAMessageKey;
+  emoji: string;
+}): Promise<{ messageId: string; senderJid: string; emoji: string } | null> {
+  const targetWaId = opts.targetKey.id;
+  if (!targetWaId) return null;
+
+  const target = await prisma.message
+    .findUnique({
+      where: { botId_waMessageId: { botId: opts.botId, waMessageId: targetWaId } },
+      select: { id: true },
+    })
+    .catch(() => null);
+  if (!target) return null;
+
+  const senderJid = reactionSenderJid(opts.reactionKey);
+  const emoji = opts.emoji;
+
+  if (emoji === "") {
+    await prisma.reaction
+      .deleteMany({ where: { messageId: target.id, senderJid } })
+      .catch(() => undefined);
+  } else {
+    await prisma.reaction.upsert({
+      where: { messageId_senderJid: { messageId: target.id, senderJid } },
+      create: { messageId: target.id, senderJid, emoji },
+      update: { emoji },
+    });
+  }
+
+  return { messageId: target.id, senderJid, emoji };
 }
 
 // Nomor (PN) pengirim pesan grup. v7: participant bisa PN atau LID; PN sinkron
@@ -407,14 +453,21 @@ export async function persistMessage(opts: {
   }
 
   // Display name DIRECT: prioritas Alvamitra → (contact via handler) → pushName.
-  // Jalan sekali (nameSource masih null), fire-and-forget. UI handle fallback nomor/JID.
-  if (!isGroup && conversation.nameSource === null) {
+  // Jalan saat belum ter-resolusi (nameSource null) ATAU masih tanpa nama pada
+  // pesan MASUK (pulihkan pushName mis. setelah pembersihan nama ter-mask).
+  // Fire-and-forget. UI handle fallback nomor/JID.
+  if (
+    !isGroup &&
+    (conversation.nameSource === null ||
+      (!fromMe && !conversation.name && !!senderName))
+  ) {
     const matchPhone = conversation.phoneNumber ?? phoneFromJid(remoteJid);
     void resolveInitialName({
       conversationId: conversation.id,
       botId,
       jid: remoteJid,
-      currentName: conversation.name,
+      // pushName pesan MASUK (bukan fromMe → jangan pakai pushName bot sendiri).
+      currentName: fromMe ? conversation.name : (senderName ?? conversation.name),
       phone: matchPhone,
     });
   }
@@ -428,6 +481,9 @@ export async function persistMessage(opts: {
   // Pesan keluar yang ditandai operator (balas manual dashboard) → metadata.source.
   // Membedakan AI vs operator untuk laporan harian (kolom Takeover).
   const isOperator = fromMe && takeOperatorSent(waMessageId);
+  // Pesan keluar berupa template sistem (closed-message dll) → metadata.source.
+  // Dikecualikan dari memory AI agar tidak ditiru model. Lihat system-origin.ts.
+  const isSystem = !isOperator && fromMe && takeSystemSent(waMessageId);
 
   let message = await prisma.message.create({
     data: {
@@ -446,6 +502,7 @@ export async function persistMessage(opts: {
       mediaMime: content.media?.mime ?? null,
       mediaName: content.media?.name ?? null,
       ...(isOperator ? { metadata: { source: "operator" } } : {}),
+      ...(isSystem ? { metadata: { source: "system" } } : {}),
       timestamp,
     },
   });

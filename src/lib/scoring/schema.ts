@@ -16,6 +16,14 @@ export const FAILURE_REASONS = [
 export const KPI_DIMS = ["helpfulness", "clarity", "politeness", "resolution"] as const;
 export type KpiDim = (typeof KPI_DIMS)[number];
 
+// Role yang punya sinyal khusus-sales: product_knowledge + outcome/failureReason
+// (corong order) + funnel. SALES_INTERNAL = komunikasi internal (bukan order) →
+// diperlakukan seperti admin/support: hanya 4 KPI inti. Sumber kebenaran tunggal.
+export const SALES_ROLES = ["SALES"] as const;
+export function isSalesRole(role: string): boolean {
+  return (SALES_ROLES as readonly string[]).includes(role);
+}
+
 export const KPI_LABEL: Record<KpiDim, string> = {
   helpfulness: "Membantu", clarity: "Kejelasan", politeness: "Kesopanan", resolution: "Tuntas",
 };
@@ -43,9 +51,14 @@ export interface ParsedScore {
   clarity: number;
   politeness: number;
   resolution: number;
+  // Dimensi opsional KHUSUS SALES: null = N/A (tak ada bahasan produk) ATAU
+  // non-sales (tak dinilai). TIDAK dilebur ke composite — metrik sales terpisah.
+  productKnowledge: number | null;
+  productKnowledgeReason: KpiReason;
   composite: number;
   responseTime: number | null;
-  outcome: Outcome;
+  // null = non-sales (corong order tak relevan untuk admin/support/internal).
+  outcome: Outcome | null;
   failureReason: string | null;
   summary: string | null;
   reasons: Record<KpiDim, KpiReason>;
@@ -84,6 +97,16 @@ function readReasons(v: unknown): Record<KpiDim, KpiReason> {
   return out;
 }
 
+// Alasan product_knowledge disimpan di reasons.product_knowledge (di luar KPI_DIMS).
+function readPkReason(v: unknown): KpiReason {
+  const src = (v ?? {}) as Record<string, unknown>;
+  const r = (src.product_knowledge ?? {}) as { why?: unknown; cites?: unknown };
+  return {
+    why: strOrNull(r.why),
+    cites: Array.isArray(r.cites) ? r.cites.map((n) => Number(n)).filter(Number.isFinite) : [],
+  };
+}
+
 function readAi(v: unknown): AiSnapshot | null {
   if (!v || typeof v !== "object") return null;
   const a = v as Record<string, unknown>;
@@ -114,9 +137,12 @@ export function readStoredScore(json: unknown): ParsedScore {
     clarity: clamp(s.clarity),
     politeness: clamp(s.politeness),
     resolution: clamp(s.resolution),
+    productKnowledge: typeof s.productKnowledge === "number" ? clamp(s.productKnowledge) : null,
+    productKnowledgeReason: readPkReason(s.reasons),
     composite: clamp(s.composite),
     responseTime: numOrNull(s.responseTime),
-    outcome: normalizeOutcome(s.outcome),
+    // Absent (non-sales) → null; jangan paksa "unknown".
+    outcome: s.outcome == null || s.outcome === "" ? null : normalizeOutcome(s.outcome),
     failureReason: typeof s.failureReason === "string" ? s.failureReason : null,
     summary: strOrNull(s.summary),
     reasons: readReasons(s.reasons),

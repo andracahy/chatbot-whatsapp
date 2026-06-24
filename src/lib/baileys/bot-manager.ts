@@ -20,6 +20,42 @@ const logger = pino({
 
 const MAX_RECONNECT = 5;
 
+// Status code FATAL → JANGAN auto-reconnect (akan loop/sia-sia), butuh aksi manual.
+// 440 connectionReplaced (sesi diambil device lain) · 403 forbidden (ditolak WA) ·
+// 500 badSession (sesi rusak) · 411 multideviceMismatch (perlu pairing ulang).
+const FATAL_CODES = new Set<number>([
+  DisconnectReason.connectionReplaced,
+  DisconnectReason.forbidden,
+  DisconnectReason.badSession,
+  DisconnectReason.multideviceMismatch,
+]);
+
+/** Label alasan disconnect untuk ditampilkan di halaman manajemen bot. */
+function disconnectReasonLabel(code: number | undefined): string {
+  switch (code) {
+    case DisconnectReason.loggedOut:
+      return "Logout dari WhatsApp";
+    case DisconnectReason.connectionReplaced:
+      return "Sesi digantikan perangkat lain";
+    case DisconnectReason.forbidden:
+      return "Akses ditolak WhatsApp";
+    case DisconnectReason.badSession:
+      return "Sesi rusak — hubungkan ulang (Ganti akun)";
+    case DisconnectReason.multideviceMismatch:
+      return "Multi-device mismatch — scan ulang";
+    case DisconnectReason.restartRequired:
+      return "Restart stream diperlukan";
+    case DisconnectReason.connectionClosed:
+      return "Koneksi tertutup";
+    case DisconnectReason.connectionLost:
+      return "Koneksi terputus";
+    case DisconnectReason.unavailableService:
+      return "Layanan WhatsApp tidak tersedia";
+    default:
+      return "Terputus";
+  }
+}
+
 /**
  * BotManager: singleton pemegang semua koneksi Baileys (Map<botId, socket>).
  * Bertanggung jawab atas lifecycle (connect/disconnect/reconnect/logout/delete).
@@ -105,7 +141,14 @@ export class BotManager {
               prisma.bot
                 .update({
                   where: { id: botId },
-                  data: { status: "CONNECTED", phoneNumber: phone },
+                  data: {
+                    status: "CONNECTED",
+                    phoneNumber: phone,
+                    lastConnectedAt: new Date(),
+                    lastError: null,
+                    lastDisconnectReason: null,
+                    reconnectAttempts: 0,
+                  },
                 })
                 .then(() => this.emitter.emitStatus(botId, "CONNECTED"))
                 .catch(() => undefined);
@@ -147,6 +190,30 @@ export class BotManager {
     this.reconnectAttempts.set(botId, 0);
     await this.setStatusSafe(botId, "CONNECTING");
     await this.connect(botId);
+  }
+
+  /**
+   * Putuskan koneksi TANPA logout: session di DB tetap valid → "Hubungkan" lagi
+   * tidak perlu scan QR. Beda dari logout() yang menghapus creds.
+   */
+  async disconnect(botId: string): Promise<void> {
+    const t = this.graceTimers.get(botId);
+    if (t) {
+      clearTimeout(t);
+      this.graceTimers.delete(botId);
+    }
+    const sock = this.sockets.get(botId);
+    this.intentionalClose.add(botId); // cegah auto-reconnect saat close event
+    if (sock) {
+      try {
+        sock.end(undefined);
+      } catch {
+        // abaikan
+      }
+      this.sockets.delete(botId);
+    }
+    this.reconnectAttempts.delete(botId);
+    await this.setStatusSafe(botId, "DISCONNECTED");
   }
 
   /** Logout dari WhatsApp + hapus session. Bot tetap ada, perlu scan ulang. */
@@ -256,30 +323,75 @@ export class BotManager {
       this.intentionalClose.delete(botId);
       return;
     }
+    const reason = disconnectReasonLabel(statusCode);
+
+    // loggedOut (401): hapus creds, JANGAN reconnect (perlu scan ulang).
     if (statusCode === DisconnectReason.loggedOut) {
       await clearAll();
-      await this.setStatusSafe(botId, "LOGGED_OUT");
+      await this.recordClose(botId, "LOGGED_OUT", reason);
       return;
     }
+    // restartRequired (515): pasca-pairing WA minta restart stream → reconnect
+    // langsung, bukan kegagalan (jangan tambah attempt).
     if (statusCode === DisconnectReason.restartRequired) {
       this.connect(botId).catch((err) =>
         logger.error({ err, botId }, "gagal restart-required reconnect"),
       );
       return;
     }
+    // FATAL: stop, status ERROR, tunggu aksi manual (Hubungkan/Ganti akun).
+    if (statusCode !== undefined && FATAL_CODES.has(statusCode)) {
+      this.reconnectAttempts.delete(botId);
+      await this.recordClose(botId, "ERROR", reason);
+      return;
+    }
+    // TRANSIENT (network/timeout/closed): backoff reconnect sampai MAX_RECONNECT.
     const attempts = (this.reconnectAttempts.get(botId) ?? 0) + 1;
     this.reconnectAttempts.set(botId, attempts);
     if (attempts > MAX_RECONNECT) {
       this.reconnectAttempts.set(botId, 0);
-      await this.setStatusSafe(botId, "DISCONNECTED");
+      await this.recordClose(
+        botId,
+        "DISCONNECTED",
+        `${reason} (gagal reconnect ${MAX_RECONNECT}×)`,
+      );
       return;
     }
+    // Simpan progres reconnect (status dibiarkan; UI tetap menampilkan badge terakhir).
+    await prisma.bot
+      .update({
+        where: { id: botId },
+        data: { lastDisconnectReason: reason, reconnectAttempts: attempts },
+      })
+      .catch(() => undefined);
     const delay = Math.min(30_000, 1_000 * 2 ** attempts);
     setTimeout(() => {
       this.connect(botId).catch((err) =>
         logger.error({ err, botId }, "gagal reconnect backoff"),
       );
     }, delay);
+  }
+
+  /** Tutup terminal: set status + observability (reason) sekaligus, reset attempts. */
+  private async recordClose(
+    botId: string,
+    status: BotStatus,
+    reason: string,
+  ): Promise<void> {
+    try {
+      await prisma.bot.update({
+        where: { id: botId },
+        data: {
+          status,
+          lastDisconnectReason: reason,
+          lastError: status === "ERROR" ? reason : null,
+          reconnectAttempts: 0,
+        },
+      });
+      this.emitter.emitStatus(botId, status);
+    } catch {
+      // bot mungkin sudah dihapus; abaikan
+    }
   }
 
   private async setStatus(botId: string, status: BotStatus): Promise<void> {

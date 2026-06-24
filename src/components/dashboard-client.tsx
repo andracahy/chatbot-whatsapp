@@ -104,6 +104,62 @@ export default function DashboardClient({
     }
   }
 
+  async function onReset(bot: BotView) {
+    if (
+      !confirm(
+        `Ganti akun WhatsApp untuk "${bot.name}"? Session sekarang diputus & perlu scan QR baru.`,
+      )
+    )
+      return;
+    setBusy(bot.id, true);
+    try {
+      const res = await fetch(`/api/bots/${bot.id}/regenerate-qr`, {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error("Gagal mengganti akun");
+      updateStatus(bot.id, "CONNECTING");
+      setQrBotId(bot.id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengganti akun");
+    } finally {
+      setBusy(bot.id, false);
+    }
+  }
+
+  async function onDisconnect(bot: BotView) {
+    setBusy(bot.id, true);
+    try {
+      const res = await fetch(`/api/bots/${bot.id}/disconnect`, {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error("Gagal memutuskan koneksi");
+      updateStatus(bot.id, "DISCONNECTED");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal memutuskan koneksi");
+    } finally {
+      setBusy(bot.id, false);
+    }
+  }
+
+  async function onLogout(bot: BotView) {
+    if (
+      !confirm(
+        `Logout "${bot.name}" dari WhatsApp? Perlu scan QR ulang untuk menghubungkan lagi.`,
+      )
+    )
+      return;
+    setBusy(bot.id, true);
+    try {
+      const res = await fetch(`/api/bots/${bot.id}/logout`, { method: "POST" });
+      if (!res.ok) throw new Error("Gagal logout");
+      updateStatus(bot.id, "LOGGED_OUT");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal logout");
+    } finally {
+      setBusy(bot.id, false);
+    }
+  }
+
   async function onDelete(bot: BotView) {
     if (!confirm(`Hapus bot "${bot.name}"?`)) return;
     setBusy(bot.id, true);
@@ -174,6 +230,9 @@ export default function DashboardClient({
                 busy={busyIds.has(bot.id)}
                 onShowQr={(b) => setQrBotId(b.id)}
                 onReconnect={onReconnect}
+                onReset={onReset}
+                onDisconnect={onDisconnect}
+                onLogout={onLogout}
                 onSettings={(b) => setSettingsBotId(b.id)}
                 onDelete={onDelete}
               />

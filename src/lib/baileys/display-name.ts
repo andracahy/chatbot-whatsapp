@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { findNamaByPhone } from "@/lib/external-db/alvamitra";
+import { isNumericName } from "@/lib/phone";
 
 // Resolusi display name percakapan dengan prioritas:
 //   1. Alvamitra (tb_data_pengguna) by nomor telp
@@ -69,11 +70,16 @@ async function pickName(opts: {
         select: { name: true },
       })
       .catch(() => null);
-    if (contact?.name) return { name: contact.name, source: "contact" };
+    // Abaikan nama kontak yang sebenarnya nomor ter-mask (data lama / WA privasi).
+    if (contact?.name && !isNumericName(contact.name)) {
+      return { name: contact.name, source: "contact" };
+    }
   }
 
-  // Prioritas 3 — pushName / nama saat ini. 4/5 (nomor/JID) di-handle UI.
-  return { name: opts.current, source: "pushname" };
+  // Prioritas 3 — pushName / nama saat ini. Nomor ter-mask → anggap tak ada nama
+  // (UI fallback ke nomor penuh). 4/5 (nomor/JID) di-handle UI.
+  const current = opts.current && !isNumericName(opts.current) ? opts.current : null;
+  return { name: current, source: "pushname" };
 }
 
 /**

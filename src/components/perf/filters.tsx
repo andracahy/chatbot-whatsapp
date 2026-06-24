@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui/select";
 import DateRangeDialog from "@/components/perf/date-range-dialog";
+import { isSalesRole } from "@/lib/scoring/schema";
 
 // Filter analitik berbasis query-param (link shareable, back/forward jalan).
 // Rentang waktu: preset `days=N` (rolling) atau `from`/`to` (YYYY-MM-DD) untuk
@@ -122,7 +123,9 @@ export function TimeRangeFilter() {
   );
 }
 
-export function AgentFilter() {
+// salesOnly: hanya tampilkan bot role SALES (mis. halaman Funnel — non-sales tak
+// menghasilkan order, jadi memilihnya tak bermakna).
+export function AgentFilter({ salesOnly = false }: { salesOnly?: boolean }) {
   const params = useSearchParams();
   const setParams = useParamsSetter();
   const botId = params.get("botId") ?? "";
@@ -131,9 +134,24 @@ export function AgentFilter() {
   useEffect(() => {
     fetch("/api/bots")
       .then((r) => r.json())
-      .then((d) => setBots((d.bots ?? []).map((b: { id: string; name: string }) => ({ id: b.id, name: b.name }))))
+      .then((d) =>
+        setBots(
+          (d.bots ?? [])
+            .filter((b: { role: string }) => !salesOnly || isSalesRole(b.role))
+            .map((b: { id: string; name: string }) => ({ id: b.id, name: b.name })),
+        ),
+      )
       .catch(() => undefined);
-  }, []);
+  }, [salesOnly]);
+
+  // Bila botId terpilih ternyata bukan sales (mis. dari URL lama), bersihkan agar
+  // tak query bot non-sales yang pasti kosong di funnel.
+  useEffect(() => {
+    if (salesOnly && botId && bots.length > 0 && !bots.some((b) => b.id === botId)) {
+      setParams({ botId: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salesOnly, botId, bots]);
 
   const options = [
     { value: "", label: "Semua bot" },

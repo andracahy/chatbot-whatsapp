@@ -7,6 +7,7 @@ const STYLES: Record<BotStatus, string> = {
   CONNECTING: "bg-info-soft text-info ring-info/20",
   DISCONNECTED: "bg-surface-2 text-muted ring-line",
   LOGGED_OUT: "bg-danger-soft text-danger ring-danger/20",
+  ERROR: "bg-danger-soft text-danger ring-danger/30",
 };
 
 export function StatusBadge({ status }: { status: BotStatus }) {

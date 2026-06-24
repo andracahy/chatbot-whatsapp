@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { fmtWait } from "@/components/charts";
 import type { SlaPendingItem, SlaTier } from "@/lib/types";
 
 const TILE_TONE: Record<SlaTier, string> = {
@@ -46,13 +45,23 @@ function jidUser(jid: string): string {
   return jid.split("@")[0].split(":")[0];
 }
 
+// Waktu tunggu: menit + detik (suffix d=detik, m=menit, j=jam). Detik di-pad 2
+// digit + tabular-nums → lebar stabil, tak goyang saat berdetak.
+function fmtLive(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}d`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}d`;
+  const h = Math.floor(m / 60);
+  return `${h}j ${String(m % 60).padStart(2, "0")}m`;
+}
+
 interface PendingQueueProps {
   pending: SlaPendingItem[];
   thresholds: { warningMs: number; breachMs: number };
   isAdmin: boolean;
   nowTs: number;
   fetchedAtRef: React.RefObject<number>;
-  deadAir: number;
   onBlacklist: (remoteJid: string, name: string | null) => void;
   isPriorityFs: boolean;
   onToggleFs: () => void;
@@ -65,7 +74,6 @@ export default function PendingQueue({
   isAdmin,
   nowTs,
   fetchedAtRef,
-  deadAir,
   onBlacklist,
   isPriorityFs,
   onToggleFs,
@@ -86,15 +94,10 @@ export default function PendingQueue({
     >
       <div className="mb-2 flex shrink-0 items-center gap-2">
         <span className={pending.length === 0 ? "text-brand" : "text-danger"}>●</span>
-        <h2 className="text-sm font-semibold text-ink">Belum Dibalas</h2>
+        <h2 className="text-base font-semibold text-ink">Belum Dibalas</h2>
         {pending.length > 0 && (
-          <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-danger-soft px-1.5 text-xs font-semibold text-danger">
+          <span className="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-danger-soft px-2 text-sm font-semibold text-danger">
             {pending.length}
-          </span>
-        )}
-        {deadAir > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-medium text-danger">
-            {deadAir} dead-air
           </span>
         )}
         <button
@@ -126,7 +129,7 @@ export default function PendingQueue({
             return (
               <div
                 key={p.conversationId}
-                className={`group relative rounded-xl border p-2.5 transition-all hover:bg-surface-2 ${TILE_TONE[tier]}`}
+                className={`group relative flex flex-col gap-1.5 rounded-xl border p-3 transition-all hover:bg-surface-2 ${TILE_TONE[tier]}`}
               >
                 <Link
                   href={`/dashboard/chat?c=${encodeURIComponent(p.conversationId)}`}
@@ -138,29 +141,41 @@ export default function PendingQueue({
                     type="button"
                     onClick={() => onBlacklist(p.remoteJid, p.name)}
                     title="Abaikan dari SLA (blacklist)"
-                    className="absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-md text-faint opacity-0 transition hover:bg-surface-3 hover:text-danger group-hover:opacity-100"
+                    className="absolute bottom-2 right-2 z-[2] flex h-7 w-7 items-center justify-center rounded-md text-faint opacity-0 transition hover:bg-surface-3 hover:text-danger group-hover:opacity-100"
                   >
-                    <I.ban className="h-3.5 w-3.5" />
+                    <I.ban className="h-4 w-4" />
                   </button>
                 )}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className={`inline-block h-1.5 w-1.5 rounded-full ${DOT[tier]}`} />
-                      <h3 className="truncate text-[13px] font-semibold text-ink">
-                        {p.name ?? `+${jidUser(p.remoteJid)}`}
-                      </h3>
-                    </div>
-                    {!p.ticking && (
-                      <div className="mt-0.5 text-[10px] text-faint">di luar jam kerja · jeda</div>
-                    )}
-                  </div>
+
+                {/* Nama (boleh wrap ke bawah) + chip bot pinned di pojok kanan-atas */}
+                <div className="flex items-start gap-2">
+                  <span className={`mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full ${DOT[tier]}`} />
+                  <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
+                    {p.name ?? `+${jidUser(p.remoteJid)}`}
+                  </h3>
+                  {p.botName && (
+                    <span className="shrink-0 rounded-md bg-surface-3/70 px-2 py-0.5 text-[11px] font-medium text-muted">
+                      {p.botName}
+                    </span>
+                  )}
                 </div>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <span className={`flex items-center gap-1.5 text-[11px] font-medium tabular-nums ${ACCENT[tier]}`}>
-                    <I.clock className="h-3 w-3" />
-                    {fmtWait(ms)}
+
+                {/* Preview pesan terakhir customer yang menunggu dibalas */}
+                {p.lastText && (
+                  <p className="line-clamp-2 text-[15px] leading-snug text-muted">
+                    {p.lastText}
+                  </p>
+                )}
+
+                {/* Timer (menit + detik) */}
+                <div className="mt-auto flex items-center gap-2 pr-8 pt-0.5">
+                  <span className={`flex items-center gap-1.5 text-sm font-semibold tabular-nums ${ACCENT[tier]}`}>
+                    <I.clock className="h-3.5 w-3.5 shrink-0" />
+                    {fmtLive(ms)}
                   </span>
+                  {!p.ticking && (
+                    <span className="text-[10px] text-faint">· jeda di luar jam kerja</span>
+                  )}
                 </div>
               </div>
             );

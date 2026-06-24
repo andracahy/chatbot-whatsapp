@@ -22,7 +22,8 @@ set "COMPOSE=%PROJECT_ROOT%\docker-compose.prod.yml"
 REM Root project di NAS (via SMB). Ubah kalau drive/letak share beda.
 set "NAS_ROOT=Z:\chatbot-whatsapp"
 set "IMAGE_DIR=%NAS_ROOT%\deploy\images"
-set "TAR_PATH=%IMAGE_DIR%\wabot-images.tar"
+set "APP_TAR=%IMAGE_DIR%\wabot-app.tar"
+set "PG_TAR=%IMAGE_DIR%\postgres-16-alpine.tar"
 
 echo ==^> Build image app di laptop (linux/amd64)...
 docker compose -f "%COMPOSE%" build app
@@ -35,12 +36,26 @@ if errorlevel 1 (
 echo ==^> Pastikan folder image di NAS ada...
 if not exist "%IMAGE_DIR%" mkdir "%IMAGE_DIR%"
 
-echo ==^> Export image ke %TAR_PATH% ...
-docker save wabot-app:latest postgres:16-alpine -o "%TAR_PATH%"
+echo ==^> Export image app ke %APP_TAR% ...
+docker save wabot-app:latest -o "%APP_TAR%"
 if errorlevel 1 (
   echo docker save GAGAL.
   pause
   exit /b 1
+)
+
+REM Postgres image statis (tak pernah berubah) — export SEKALI saja.
+REM Build berikutnya skip ini, jadi yang ditransfer ke NAS cuma image app.
+if not exist "%PG_TAR%" (
+  echo ==^> Export postgres:16-alpine ke %PG_TAR% (sekali saja) ...
+  docker save postgres:16-alpine -o "%PG_TAR%"
+  if errorlevel 1 (
+    echo docker save postgres GAGAL.
+    pause
+    exit /b 1
+  )
+) else (
+  echo ==^> postgres tar sudah ada di NAS, skip.
 )
 
 echo.
@@ -56,7 +71,7 @@ if exist "%PROJECT_ROOT%\.env" (
 )
 
 echo.
-echo ==^> Selesai. Image: %TAR_PATH%
+echo ==^> Selesai. Image app: %APP_TAR%
 echo.
 echo Langkah berikutnya - di NAS (ssh):
 echo   cd /volume1/DEV_Environment/chatbot-whatsapp ^&^& sudo bash deploy/deploy.sh

@@ -58,10 +58,19 @@ export default function FunnelClient() {
       .catch(() => undefined);
   }, []);
 
+  // Backfill: isi skor percakapan yang BELUM dinilai (async di server → balas
+  // cepat, ber-guard bersama schedule). Refresh agregat beberapa kali karena skor
+  // masuk bertahap di latar belakang.
   async function recompute() {
     setScoring(true);
-    await fetch("/api/scoring/cron?days=30&limit=200", { method: "POST" }).catch(() => undefined);
-    await load();
+    const days = Math.min(30, Number(params.get("days")) || 30);
+    await fetch(`/api/scoring/backfill?days=${days}&limit=200&async=1`, {
+      method: "POST",
+    }).catch(() => undefined);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      await load();
+    }
     setScoring(false);
   }
 
@@ -80,12 +89,12 @@ export default function FunnelClient() {
               onClick={recompute}
               disabled={scoring}
               className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-ink"
-              title="Skor ulang percakapan terbaru agar hasil percakapan (outcome) terisi"
+              title="Isi skor percakapan yang belum dinilai agar hasil percakapan (outcome) terisi"
             >
-              {scoring ? "Menghitung…" : "Hitung sekarang"}
+              {scoring ? "Menilai…" : "Nilai semua"}
             </button>
           )}
-          <AgentFilter />
+          <AgentFilter salesOnly />
           <TimeRangeFilter />
         </div>
       </div>
@@ -126,7 +135,7 @@ export default function FunnelClient() {
               ) : (
                 <p className="py-6 text-center text-xs text-muted">
                   Belum ada hasil percakapan.{" "}
-                  {isAdmin ? 'Klik "Hitung sekarang" untuk mengisi.' : "Akan terisi seiring percakapan dinilai."}
+                  {isAdmin ? 'Klik "Nilai semua" untuk mengisi.' : "Akan terisi seiring percakapan dinilai."}
                 </p>
               )}
             </div>

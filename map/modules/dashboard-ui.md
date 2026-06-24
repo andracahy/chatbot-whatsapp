@@ -22,7 +22,7 @@
 
 | Route | Komponen | Peran |
 |---|---|---|
-| `/dashboard` | `DashboardLiveClient` | **Monitoring SLA live** ala dashboard ops project lama: header+PulseDot + tombol admin "Ambang"/"Blacklist" (dialog), KPI strip 4, chart "Kecepatan Balas · 7 Hari" (legend cepat/lambat/telat + 3 stat box + histogram berwarna per-ambang), lane bawah 2-kolom: "Belum Dibalas" (tiles countdown live + tombol "Abaikan") & "Sedang Chat" (chat aktif ≤1 jam), fullscreen halaman + "Fokus" antrean. Dialog: `sla-threshold-dialog`, `sla-blacklist-dialog`. Ikon inline (tanpa lucide) |
+| `/dashboard` | `DashboardLiveClient` | **Monitoring SLA live** ala dashboard ops project lama: header+PulseDot + tombol admin "Ambang"/"Blacklist" (dialog), KPI strip 4, chart "Kecepatan Balas · 7 Hari" (legend cepat/lambat/telat + 3 stat box + histogram berwarna per-ambang), lane bawah 2-kolom: "Belum Dibalas" (`PendingQueue` — kartu compact: dot tier + nama + chip bot + preview pesan terakhir + timer menit+detik `fmtLive` (`16m 13d`) + tombol "Abaikan") & "Sedang Chat" (chat aktif ≤1 jam), fullscreen halaman + "Fokus" antrean. Dialog: `sla-threshold-dialog`, `sla-blacklist-dialog`. Ikon inline (tanpa lucide) |
 | `/dashboard/bots` | `DashboardClient` | Kelola bot (CRUD, QR, settings, status socket) |
 | `/dashboard/chat` | `ChatClient` | Chat logging + balas manual + media + tombol **Export to Call** (modal `CrmCallExportModal` → CRM SmartJMP) |
 | `/dashboard/export-call` | `ExportCallClient` | **Export Call (bulk)**: filter bot+tanggal+Inbound/Outbound, centang session, push ke CRM Call. Gated `pageKey=export-call`. Lihat ADR 009 |

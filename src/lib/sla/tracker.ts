@@ -72,7 +72,9 @@ async function getExclusions() {
   return exclusionsCache;
 }
 
-async function isExcluded(botId: string, identifier: string): Promise<boolean> {
+// Dipakai SLA tracker (track/pending/active) DAN scoring transkrip — blacklist
+// SLA = sumber kebenaran tunggal "kontak diabaikan". Identifier sudah dinormalisasi.
+export async function isExcluded(botId: string, identifier: string): Promise<boolean> {
   if (!identifier) return false;
   const ex = await getExclusions();
   return ex.global.has(identifier) || (ex.perBot.get(botId)?.has(identifier) ?? false);
@@ -86,6 +88,7 @@ export function invalidateSlaExclusions(): void {
 interface BotMeta {
   aiEnabled: boolean;
   workingHours: unknown;
+  name: string;
 }
 let botMetaCache: { map: Map<string, BotMeta>; at: number } | null = null;
 
@@ -93,7 +96,7 @@ async function getBotMetaMap(): Promise<Map<string, BotMeta>> {
   if (!botMetaCache || Date.now() - botMetaCache.at > 60_000) {
     const bots = await prisma.bot
       .findMany({
-        select: { id: true, workingHours: true, aiConfig: { select: { enabled: true } } },
+        select: { id: true, name: true, workingHours: true, aiConfig: { select: { enabled: true } } },
       })
       .catch(() => []);
     const map = new Map<string, BotMeta>();
@@ -101,6 +104,7 @@ async function getBotMetaMap(): Promise<Map<string, BotMeta>> {
       map.set(b.id, {
         aiEnabled: b.aiConfig?.enabled ?? false,
         workingHours: b.workingHours,
+        name: b.name,
       });
     }
     botMetaCache = { map, at: Date.now() };
@@ -156,17 +160,20 @@ export async function getPendingView(botIds?: string[]): Promise<SlaPendingItem[
   const bursts = getPendingSnapshot(botIds);
   if (bursts.length === 0) return [];
   const now = new Date();
+  const metaMap = await getBotMetaMap();
   const views: SlaPendingItem[] = [];
   for (const p of bursts) {
     // Defensif: percakapan yang di-blacklist tak boleh muncul walau burst masih
     // ada di Map (mis. baru di-blacklist atau diisi rehydrate sebelum exclusion).
     if (await isExcluded(p.botId, normalizeIdentifier(p.remoteJid))) continue;
-    const wh = { workingHours: await getBotWorkingHours(p.botId) };
+    const meta = metaMap.get(p.botId);
+    const wh = { workingHours: meta?.workingHours ?? null };
     const elapsedMs = businessHoursBetween(wh as never, p.inboundAt, now);
     const ticking = isWithinWorkingHoursAt(wh as never, now);
     views.push({
       conversationId: p.conversationId,
       botId: p.botId,
+      botName: meta?.name ?? null,
       remoteJid: p.remoteJid,
       name: p.name,
       lastText: p.lastText,
@@ -209,6 +216,7 @@ export async function getActiveView(botIds?: string[]): Promise<SlaActiveItem[]>
   const pendingKeys = new Set(
     getPendingSnapshot(botIds).map((p) => key(p.botId, p.remoteJid)),
   );
+  const metaMap = await getBotMetaMap();
 
   const out: SlaActiveItem[] = [];
   for (const c of convs) {
@@ -218,6 +226,7 @@ export async function getActiveView(botIds?: string[]): Promise<SlaActiveItem[]>
     out.push({
       conversationId: c.id,
       botId: c.botId,
+      botName: metaMap.get(c.botId)?.name ?? null,
       remoteJid: c.remoteJid,
       name: c.name,
       lastText: c.lastMessageText,
@@ -274,6 +283,11 @@ export async function trackMessage(
 ): Promise<void> {
   try {
     const k = key(conversation.botId, conversation.remoteJid);
+    // SLA = waktu respons manusia ke chat 1-1. Grup TIDAK masuk SLA.
+    if (conversation.type !== "DIRECT") {
+      pending.delete(k);
+      return;
+    }
     const metaMap = await getBotMetaMap();
     const meta = metaMap.get(conversation.botId);
 
@@ -336,6 +350,51 @@ export async function trackMessage(
     });
   } catch (err) {
     logger.error({ err }, "gagal track SLA");
+  }
+}
+
+/**
+ * Setelah pesan di-revoke (customer tarik pesannya): percakapan bisa jadi tak lagi
+ * punya pesan masuk yang menunggu dibalas. Tanpa rekonsiliasi, burst pending
+ * menggantung → "Belum Dibalas" hantu tanpa isi pesan. Pakai invariant yang sama
+ * dengan rehydrate/trackMessage: yang dihitung adalah pesan masuk SETELAH balasan
+ * keluar terakhir. Jika tak ada lagi (semua ditarik) → buang burst. Jika masih ada,
+ * geser `inboundAt` ke pesan masuk tertua yang hidup agar elapsed tak dihitung dari
+ * pesan yang sudah hilang. Return true bila burst dibuang. Tak pernah throw.
+ */
+export async function reconcileAfterRevoke(
+  conversation: Pick<Conversation, "id" | "botId" | "remoteJid">,
+): Promise<boolean> {
+  try {
+    const k = key(conversation.botId, conversation.remoteJid);
+    const open = pending.get(k);
+    if (!open) return false;
+
+    const lastOut = await prisma.message.findFirst({
+      where: { conversationId: conversation.id, direction: "OUTBOUND" },
+      orderBy: { timestamp: "desc" },
+      select: { timestamp: true },
+    });
+    const oldestInbound = await prisma.message.findFirst({
+      where: {
+        conversationId: conversation.id,
+        direction: "INBOUND",
+        revoked: false,
+        ...(lastOut ? { timestamp: { gt: lastOut.timestamp } } : {}),
+      },
+      orderBy: { timestamp: "asc" },
+      select: { timestamp: true },
+    });
+
+    if (!oldestInbound) {
+      pending.delete(k); // tak ada pesan masuk tersisa → bukan lagi ranah SLA
+      return true;
+    }
+    open.inboundAt = oldestInbound.timestamp; // mutasi referensi di Map
+    return false;
+  } catch (err) {
+    logger.error({ err }, "gagal rekonsiliasi SLA setelah revoke");
+    return false;
   }
 }
 

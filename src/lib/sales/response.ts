@@ -89,13 +89,19 @@ export function buildOrderResponse(opts: {
 /**
  * Format daftar rekomendasi produk bernomor untuk discovery.
  */
-export function buildDiscoveryResponse(products: SalesProduct[]): {
+export function buildDiscoveryResponse(
+  products: SalesProduct[],
+  reasoning?: string,
+): {
   messages: string[];
   recommendations: ProductRecommendation[];
 } {
   if (products.length === 0) {
     return {
-      messages: ["Maaf, tidak ditemukan produk yang cocok. Coba kata kunci yang berbeda."],
+      messages: [
+        "Maaf, belum ada produk yang cocok. Boleh dijelaskan lebih detail kebutuhannya?\n" +
+        "Contoh: _kamera outdoor 4MP buat gudang_",
+      ],
       recommendations: [],
     };
   }
@@ -110,18 +116,26 @@ export function buildDiscoveryResponse(products: SalesProduct[]): {
     readyLabel: p.readyLabel,
   }));
 
-  const lines = ["🔍 *Rekomendasi produk:*\n"];
+  // Blok dipisah baris kosong agar mudah dibaca (tidak padat/noise).
+  const blocks: string[] = [];
+
+  // Alasan dari tag-extraction (bila ada) → transparansi ke customer.
+  if (reasoning?.trim()) blocks.push(`💡 ${reasoning.trim()}`);
+  blocks.push("*Rekomendasi produk untuk Anda:*");
+
   for (const rec of recommendations) {
-    const stokIcon = rec.stock > 0 ? "✅" : "❌";
-    lines.push(
-      `*${rec.index}.* ${rec.name}\n` +
-      `   💰 ${fmtRupiah(rec.price)}  ${stokIcon} ${rec.readyLabel}\n` +
-      `   SKU: \`${rec.sku}\``,
+    const stok = rec.stock > 0 ? `✅ ${rec.readyLabel}` : "❌ Stok habis";
+    blocks.push(
+      `*${rec.index}. ${rec.name}*\n` +
+      `💰 ${fmtRupiah(rec.price)}  ·  ${stok}`,
     );
   }
-  lines.push(
-    `\nKetik *"pesan nomor [angka]"* untuk memesan, contoh: _pesan nomor 1_`,
+
+  blocks.push(
+    `*Cara pesan:*\n` +
+    `• Ketik nomornya — contoh: *pesan 1* atau *pesan 1 2 unit*\n` +
+    `• Atau sebut nama produknya`,
   );
 
-  return { messages: [lines.join("\n")], recommendations };
+  return { messages: [blocks.join("\n\n")], recommendations };
 }

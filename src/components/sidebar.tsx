@@ -535,11 +535,18 @@ function UserMenu({
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <span className="flex items-center gap-2.5 font-semibold text-ink">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand text-xs font-bold text-brand-ink shadow-[0_4px_18px_-6px_var(--color-brand)]">
-        WA
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#25D366] to-[#075E54] shadow-[0_4px_18px_-6px_var(--color-brand)]">
+        <svg width="18" height="18" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M8 8 H24 Q25 8 25 9 V19 Q25 20 24 20 H14 L10 23 V20 H8 Q7 20 7 19 V9 Q7 8 8 8 Z" fill="white" />
+          <circle cx="12" cy="14" r="1.5" fill="#075E54" />
+          <circle cx="16" cy="14" r="1.5" fill="#075E54" />
+          <circle cx="20" cy="14" r="1.5" fill="#075E54" />
+        </svg>
       </span>
-      <span className={`text-[15px] tracking-tight ${collapsed ? "md:hidden" : ""}`}>
-        Bot <span className="text-brand">Manager</span>
+      <span className={`flex flex-col leading-tight ${collapsed ? "md:hidden" : ""}`}>
+        <span className="text-[15px] tracking-tight">
+          BogorCCTV <span className="text-brand">Chatbot</span>
+        </span>
       </span>
     </span>
   );

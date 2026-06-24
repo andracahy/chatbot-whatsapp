@@ -2,7 +2,7 @@
 
 > **Tanggung jawab**: Menjalankan pekerjaan berkala in-process (scoring batch +
 > deteksi insight) tanpa memerlukan cron eksternal.
-> **Last updated**: 2026-06-18
+> **Last updated**: 2026-06-24
 
 ## Lokasi
 - Source: `src/lib/scheduler.ts`
@@ -19,6 +19,7 @@
 |---|---|---|
 | `SCORING_EVERY_MS` | `21600000` (6 jam) | interval antar-run |
 | `SCORING_BATCH_LIMIT` | `100` | maks percakapan per-run scoring |
+| `SCORING_MAX_ATTEMPTS` | `5` | cap retry FAILED sebelum berhenti diretry scheduler |
 
 ## Logika Inti (MENGAPA)
 - **Idempoten via `globalThis.bgJobs`**: `startBackgroundJobs()` bisa dipanggil
@@ -44,3 +45,17 @@
 
 ## Dipakai oleh
 - `server.ts` — dipanggil satu kali setelah server HTTP dan Socket.IO siap.
+
+## Robustness scheduler (3 gap ditutup 2026-06-24)
+Audit menemukan 3 gap di lapisan scheduler (inti scoring sendiri robust). Semua DIPERBAIKI:
+- **Conv terlalu pendek (clog)**: dulu `turns<2` → `return null` tanpa baris → selalu lolos filter
+  backfill → dicoba ulang tiap siklus, memakan slot 100/run (ping 1-baris banyak di WA). **Fix**:
+  tulis baris terminal `status=SKIPPED` (`scorer.ts`); `backfillUnscored` mengecualikan SKIPPED.
+  Trade-off: bila conv SKIPPED kelak bertumbuh, scheduler TAK menyentuhnya lagi — evaluasi ulang
+  via manual "Nilai semua" (`scoreRecent` tak memfilter status).
+- **`FAILED` retry tanpa batas**: dulu filter `status not SCORED` → FAILED diretry selamanya. **Fix**:
+  kolom `attempts` (increment tiap FAILED di catch); backfill hanya ambil `FAILED && attempts < cap`
+  (`SCORING_MAX_ATTEMPTS`, default 5). Transient tetap sembuh; permanen berhenti. Manual bypass cap.
+- **Tak ada re-entrancy guard**: dulu `setInterval` menembak tanpa cek run sebelumnya. **Fix**: flag
+  `globalThis.bgRunning` (skip siklus bila run sebelumnya masih jalan) — `scheduler.ts`.
+- Migrasi: `20260624040000_score_robustness` (enum `SKIPPED` + kolom `attempts Int @default(0)`).

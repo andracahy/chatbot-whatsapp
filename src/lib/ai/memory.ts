@@ -26,6 +26,9 @@ export async function buildHistory(
       conversationId,
       id: { not: excludeMessageId },
       text: { not: null },
+      // Template sistem (closed-message dll) bukan balasan AI → jangan jadi
+      // contoh "assistant" yang ditiru model. Lihat system-origin.ts.
+      NOT: { metadata: { path: ["source"], equals: "system" } },
       // clear-memory non-destruktif: hanya pakai pesan setelah titik reset.
       ...(memoryResetAt ? { timestamp: { gt: memoryResetAt } } : {}),
     },
