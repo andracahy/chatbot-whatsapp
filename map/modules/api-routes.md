@@ -77,14 +77,16 @@
 ### scoring — lihat `modules/scoring.md`
 - `GET /scoring` → 100 skor + agregat (botFilterFor).
 - `POST /scoring` `{conversationId}` → skor 1 percakapan sinkron (422 bila terlalu pendek). **Guard RBAC**: tolak (403) bila botId percakapan di luar `botIdFilterFor`. Tulis `AiActionLog`.
-- `PATCH /scoring/[conversationId]` `{helpfulness,clarity,politeness,resolution}` (admin) → koreksi manusia (L1); simpan nilai AI asli di `scores.ai` + `correctedBy`/`correctedAt`.
+- `PATCH /scoring/[conversationId]` `{helpfulness,clarity,politeness,resolution, reasons?{key→why}, summary?}` (admin) → koreksi manusia (L1); simpan nilai AI asli di `scores.ai` + `correctedBy`/`correctedAt`. `reasons` digabung (cites dipertahankan); `summary` mirror ke kolom `reasoning`.
 - `POST /scoring/cron?days&limit` (dual-auth) — batch untuk scheduler.
 - `POST /scoring/backfill?days&limit` (dual-auth) — skor yang belum dinilai.
+- `GET /scoring/progress` (admin) → snapshot progress run bulk "Nilai semua": `{running,total,ok,failed,skipped,startedAt,finishedAt,processed,remaining}`. State di `globalThis.scoreBulkProgress` (lihat `modules/scoring.md`). Di-poll UI tiap 1.5s.
 - `GET /scoring/agents/[botId]?days` → drilldown: `kpi` + `kpiTrend` (tren harian per dimensi) + `rtDistribution` (bins+pastSla, median/p90/slowest) + `recent` (**guard `botIdFilterFor`**).
 - `GET /scoring/funnel?days|from/to&botId` → `{ steps[4], biggestLeak, outcomes }`. conversations/engaged dari jumlah pesan; quoted/ordered & donut dari `scores.outcome` (botFilterFor).
 - `GET /scoring/leaderboard?days` → `{ leaderboard, kpis }`. Tiap baris: `avgComposite`, `count`/`countMax`, `medianResponseMs`, `trend[]`, `needsAttention`, `role`, `botName`.
-- `GET /scoring/transcripts?days|from/to&botId&outcome&flagged&q&limit&offset` → daftar ter-skor (filter+paginasi, botFilterFor): `{ items, total, hasMore }`.
+- `GET /scoring/transcripts?days|from/to&botId&outcome&flagged&q&limit&offset` → daftar ter-skor (filter+paginasi, botFilterFor): `{ items, total, hasMore, unscoredCount, staleCount }`. SKIPPED dikecualikan. Tiap item +`error`+`stale` (SCORED & ada chat baru sesudah `scoredAt`). `unscored=1` → mode belum-dinilai.
 - `GET /scoring/transcripts/[conversationId]` → detail `{ score, conversation, messages[] }` (RBAC botIdFilterFor; 500 pesan terakhir).
+- `DELETE /scoring/transcripts/[conversationId]` (admin) → hapus baris skor (buang gagal/0); percakapan kembali "belum dinilai". Tulis `AiActionLog` (`score.delete`).
 
 ### insights (L5 proaktif) — lihat `modules/insights.md`
 - `POST /insights/run` (dual-auth admin/X-API-Key) → `runInsightDetection()` (deterministik + narasi AI).

@@ -1,12 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { EmptyState, scoreTone } from "@/components/charts";
 import { TimeRangeFilter, AgentFilter, rangeQuery } from "@/components/perf/filters";
 import { Select } from "@/components/ui/select";
 import ScoreCorrectDialog from "@/components/perf/score-correct-dialog";
 import ScoringPromptDialog from "@/components/perf/scoring-prompt-dialog";
+
+// Spinner kecil untuk tombol aksi (loading inline).
+function Spinner() {
+  return (
+    <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
+      <path d="M14.5 8a6.5 6.5 0 0 0-6.5-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
 import type { ConversationView } from "@/lib/types";
 
 interface ListItem {
@@ -18,12 +28,23 @@ interface ListItem {
   outcome: string | null;
   summary: string | null;
   status: string;
+  error?: string | null;
+  stale?: boolean;
   scoredAt: string | null;
   corrected?: boolean;
   scored: boolean;
   flags: string[];
 }
 interface Turn { idx: number; who: "User" | "Bot" | "Agen"; text: string; timestamp: string }
+interface BulkProgress {
+  running: boolean;
+  total: number;
+  ok: number;
+  failed: number;
+  skipped: number;
+  processed: number;
+  remaining: number;
+}
 interface Detail {
   score: {
     scores: Record<string, unknown>;
@@ -59,6 +80,16 @@ const STATUS_OPTS = [
   { value: "SCORED", label: "Selesai" },
   { value: "FAILED", label: "Gagal" },
 ];
+// Penjelasan ramah untuk error mentah dari scorer (kenapa gagal/dilewati).
+function explainScoreError(status: string, error?: string | null): string | null {
+  if (status === "SKIPPED") return "Percakapan terlalu pendek untuk dinilai.";
+  if (status === "FAILED") {
+    if (!error) return "Penilaian gagal (sebab tak tercatat). Coba nilai ulang.";
+    if (/tak mengembalikan|no result|empty/i.test(error)) return "AI tidak membalas (kosong/timeout). Cek koneksi AI lalu coba lagi.";
+    return error;
+  }
+  return null;
+}
 
 function jidUser(jid: string): string {
   return jid.split("@")[0].split(":")[0];
@@ -81,16 +112,20 @@ export default function TranscriptScoreClient() {
 
   const [items, setItems] = useState<ListItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [unscoredCount, setUnscoredCount] = useState(0);
+  const [staleCount, setStaleCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [loadingList, setLoadingList] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [correcting, setCorrecting] = useState(false);
-  const [scoring, setScoring] = useState(false);
+  const [scoringIds, setScoringIds] = useState<Set<string>>(new Set()); // id² percakapan yg sedang di-skor (boleh >1 bersamaan)
   const [scoringAll, setScoringAll] = useState(false);
+  const [progress, setProgress] = useState<BulkProgress | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
   const [hi, setHi] = useState<number[]>([]); // turn idx ter-highlight
   const [mobileView, setMobileView] = useState<"chat" | "score">("chat"); // toggle pane di mobile
@@ -120,12 +155,30 @@ export default function TranscriptScoreClient() {
         .then((d) => {
           setItems((prev) => (append ? [...prev, ...(d.items ?? [])] : d.items ?? []));
           setTotal(d.total ?? 0);
+          setUnscoredCount(d.unscoredCount ?? 0);
+          setStaleCount(d.staleCount ?? 0);
           setHasMore(Boolean(d.hasMore));
           setOffset(off);
         })
         .finally(() => setLoadingList(false));
     },
     [range, botId, outcome, status, flagged, unscored, q],
+  );
+
+  // Infinite scroll: muat halaman berikutnya saat mendekati dasar daftar. Guard
+  // ganda (loadingList/loadingMore/hasMore) cegah fetch dobel saat scroll cepat.
+  const loadMore = useCallback(() => {
+    if (loadingList || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    fetchList(offset + 30, true).finally(() => setLoadingMore(false));
+  }, [loadingList, loadingMore, hasMore, offset, fetchList]);
+
+  const onListScroll = useCallback(
+    (e: UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) loadMore();
+    },
+    [loadMore],
   );
 
   useEffect(() => {
@@ -154,31 +207,78 @@ export default function TranscriptScoreClient() {
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
+  // Lacak percakapan yang sedang dibuka (live) agar callback async tak ketimpa
+  // saat user pindah percakapan di tengah proses skor.
+  const selectedRef = useRef(selectedId);
+  useEffect(() => { selectedRef.current = selectedId; }, [selectedId]);
+
   async function score(id: string) {
-    setScoring(true);
+    if (scoringIds.has(id)) return; // cegah double-trigger percakapan yang sama
+    setScoringIds((s) => new Set(s).add(id));
     await fetch("/api/scoring", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ conversationId: id }),
     }).catch(() => undefined);
-    await loadDetail();
+    // Hanya muat ulang detail bila percakapan ini MASIH dibuka (cegah data A
+    // menimpa tampilan B saat user sudah pindah).
+    if (selectedRef.current === id) await loadDetail();
     fetchList(offset, false);
-    setScoring(false);
+    setScoringIds((s) => { const n = new Set(s); n.delete(id); return n; });
   }
 
   // Batch: nilai semua percakapan yang belum dinilai (async di server → balas cepat).
-  // Refresh daftar beberapa kali agar skor yang masuk bertahap ikut tampil.
+  // Server melaporkan progress nyata via /api/scoring/progress; kita poll sampai
+  // run benar-benar selesai (bukan timer buta), sambil refresh daftar agar skor
+  // yang masuk bertahap ikut tampil.
   async function scoreAll() {
     setScoringAll(true);
+    // Tampilkan panel seketika (running=true) agar tak menunggu poll pertama.
+    setProgress({ running: true, total: 0, ok: 0, failed: 0, skipped: 0, processed: 0, remaining: 0 });
     const days = Math.min(30, Number(params.get("days")) || 30);
     await fetch(`/api/scoring/backfill?days=${days}&limit=200&async=1`, { method: "POST" }).catch(() => undefined);
-    for (let i = 0; i < 6; i++) {
-      await new Promise((r) => setTimeout(r, 5000));
+
+    let sawRunning = false;
+    // Cap ~5 menit (200 × 1.5s) sebagai pengaman bila run menggantung.
+    for (let i = 0; i < 200; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const p: BulkProgress | null = await fetch("/api/scoring/progress")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (p) setProgress(p);
       await fetchList(0, false);
+      if (p?.running) sawRunning = true;
+      // Selesai bila run sempat aktif lalu berhenti; atau tak pernah aktif (mis.
+      // tak ada yg perlu dinilai / dilewati guard scheduler) setelah ~10 detik.
+      if (sawRunning && p && !p.running) break;
+      if (!sawRunning && i > 6) break;
     }
     setScoringAll(false);
+    // Panel hasil DIBIARKAN tampil (tidak auto-hilang) agar bisa di-review —
+    // user menutup manual lewat tombol ×, atau klik angka untuk drill-in.
   }
 
-  const s = detail?.score?.scores ?? null;
+  // Drill-in dari panel hasil: filter daftar ke status tertentu (Berhasil/Gagal)
+  // supaya mudah me-review yang mana & kenapa. (SKIPPED tak masuk daftar.)
+  function reviewStatus(s: "SCORED" | "FAILED") {
+    setUnscored(false);
+    setFlagged(false);
+    setOutcome("");
+    setStatus(s);
+    select("");
+  }
+
+  // Hapus skor (admin): percakapan kembali "belum dinilai" & bisa di-skor ulang.
+  async function deleteScore(id: string) {
+    if (!confirm("Hapus skor percakapan ini? Bisa dinilai ulang nanti.")) return;
+    await fetch(`/api/scoring/transcripts/${id}`, { method: "DELETE" }).catch(() => undefined);
+    select("");
+    fetchList(0, false);
+  }
+
+  // FAILED/SKIPPED menyimpan scores={} (objek kosong, tetap truthy) → anggap null
+  // agar UI render empty-state beralasan, bukan kartu KPI semua 0.
+  const rawScores = detail?.score?.scores ?? null;
+  const s = rawScores && Object.keys(rawScores).length > 0 ? rawScores : null;
   const composite = s ? Number(s.composite) || 0 : 0;
   // outcome hanya ada untuk role sales (corong order). Non-sales: sembunyikan badge.
   const hasOutcome = !!(s && typeof s.outcome === "string");
@@ -188,6 +288,15 @@ export default function TranscriptScoreClient() {
   const responseTime = s && s.responseTime != null ? Number(s.responseTime) : null;
   const summary = s && typeof s.summary === "string" ? s.summary : detail?.score?.reasoning ?? null;
   const detStatus = detail?.score?.status ?? null;
+  // Skor basi: ada chat baru setelah dinilai (bukan koreksi manusia yang dilindungi).
+  const detailStale = !!(
+    detStatus === "SCORED" && !s?.correctedBy &&
+    detail?.conversation.lastMessageAt && detail?.score?.scoredAt &&
+    new Date(detail.conversation.lastMessageAt) > new Date(detail.score.scoredAt)
+  );
+
+  // Loading skor HANYA untuk percakapan yang sedang dibuka (per-percakapan, bukan global).
+  const scoringThis = scoringIds.has(selectedId);
 
   // Tinggi tetap frame 3-pane (full-height) — sisakan ruang heading layout + tabs + toolbar.
   const FRAME_H = "h-[calc(100vh-15rem)] min-h-[480px]";
@@ -218,7 +327,7 @@ export default function TranscriptScoreClient() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" onScroll={onListScroll}>
         {loadingList && items.length === 0 ? (
           <EmptyState label="Memuat…" />
         ) : items.length === 0 ? (
@@ -233,8 +342,12 @@ export default function TranscriptScoreClient() {
                   className={`flex w-full flex-col gap-1.5 border-b border-line px-3 py-3 text-left transition last:border-0 ${active ? "border-l-2 border-l-brand bg-surface-2" : "hover:bg-surface-2/50"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <span className="truncate text-[13px] font-semibold leading-snug text-ink">{it.name ?? `+${jidUser(it.remoteJid)}`}</span>
-                    {it.scored ? (
+                    {scoringIds.has(it.conversationId) ? (
+                      <span className="shrink-0 text-brand" title="Sedang dinilai…"><Spinner /></span>
+                    ) : it.status === "SCORED" ? (
                       <span className={`shrink-0 text-sm font-bold tabular-nums ${TONE_TEXT[tone]}`}>{it.composite}</span>
+                    ) : it.status === "FAILED" ? (
+                      <span className="shrink-0 text-[10px] font-semibold uppercase text-danger">gagal</span>
                     ) : (
                       <span className="shrink-0 text-[10px] text-faint">belum</span>
                     )}
@@ -242,19 +355,42 @@ export default function TranscriptScoreClient() {
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
                     {it.botName}{it.scored && it.outcome ? ` · ${OUTCOME_LABEL[it.outcome] ?? it.outcome}` : ""}
                   </p>
-                  {it.summary && <p className="line-clamp-2 text-[11px] leading-relaxed text-faint">{it.summary}</p>}
-                  {it.flags?.length > 0 && (
+                  {/* FAILED/SKIPPED → tampilkan ALASAN; selain itu → ringkasan. */}
+                  {it.status === "FAILED" || it.status === "SKIPPED" ? (
+                    <p className={`line-clamp-2 text-[11px] leading-relaxed ${it.status === "FAILED" ? "text-danger" : "text-muted"}`}>
+                      {explainScoreError(it.status, it.error)}
+                    </p>
+                  ) : (
+                    it.summary && <p className="line-clamp-2 text-[11px] leading-relaxed text-faint">{it.summary}</p>
+                  )}
+                  {(it.flags?.length > 0 || it.status === "FAILED" || it.status === "SKIPPED" || it.corrected || it.stale) && (
                     <div className="mt-0.5 flex flex-wrap gap-1">
-                      {it.flags.map((f) => <span key={f} className="rounded-sm bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn">{f}</span>)}
                       {it.status === "FAILED" && <span className="rounded-sm bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-danger">Gagal</span>}
+                      {it.status === "SKIPPED" && <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">Dilewati</span>}
+                      {it.stale && <span className="rounded-sm bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand" title="Ada chat baru setelah dinilai — skor mungkin basi">Chat baru</span>}
+                      {it.flags.map((f) => <span key={f} className="rounded-sm bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn">{f}</span>)}
                       {it.corrected && <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">Koreksi</span>}
                     </div>
                   )}
                 </button>
               );
             })}
-            {hasMore && (
-              <button onClick={() => fetchList(offset + 30, true)} className="w-full py-3 text-center text-xs text-muted transition hover:bg-surface-2 hover:text-ink">Muat lebih</button>
+            {/* Infinite scroll: indikator di dasar daftar. Loading saat memuat,
+                hint saat masih ada data, "akhir" saat habis. */}
+            {loadingMore ? (
+              <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted">
+                <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
+                  <path d="M14.5 8a6.5 6.5 0 0 0-6.5-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                Memuat lagi…
+              </div>
+            ) : hasMore ? (
+              <button onClick={loadMore} className="w-full py-3 text-center text-[11px] text-faint transition hover:bg-surface-2 hover:text-muted">
+                Scroll untuk memuat lagi
+              </button>
+            ) : (
+              items.length > 0 && <div className="py-3 text-center text-[11px] text-faint">— akhir daftar —</div>
             )}
           </>
         )}
@@ -350,18 +486,45 @@ export default function TranscriptScoreClient() {
               </span>
             )}
             {detStatus === "FAILED" && <span className="text-[11px] text-danger">skor gagal</span>}
+            {detailStale && (
+              <span className="inline-flex items-center gap-1 rounded border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-medium text-brand" title="Ada chat baru setelah skor dibuat — klik 'Skor ulang' untuk perbarui">
+                Chat baru sejak dinilai
+              </span>
+            )}
           </div>
         </div>
 
         {!s ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-sm text-faint">
-              Belum dinilai AI.
-              {detail.score?.error && <span className="mt-1 block text-xs text-danger">{detail.score.error}</span>}
-            </p>
-            <button onClick={() => score(selectedId)} disabled={scoring} className="btn-ghost px-3 py-1.5 text-xs">
-              {scoring ? "Menilai…" : "Nilai dengan AI"}
-            </button>
+            {detStatus === "SKIPPED" ? (
+              <>
+                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Dilewati</span>
+                <p className="text-sm text-muted">{explainScoreError("SKIPPED", detail.score?.error)}</p>
+                <p className="text-xs text-faint">Tambah lebih banyak pesan agar bisa dinilai.</p>
+              </>
+            ) : detStatus === "FAILED" ? (
+              <>
+                <span className="rounded-full bg-danger-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-danger">Gagal</span>
+                <p className="text-sm text-danger">{explainScoreError("FAILED", detail.score?.error)}</p>
+                <div className="flex gap-2">
+                  <button onClick={() => score(selectedId)} disabled={scoringThis} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
+                    {scoringThis ? <><Spinner /> Menilai…</> : "Coba nilai lagi"}
+                  </button>
+                  {isAdmin && (
+                    <button onClick={() => deleteScore(selectedId)} className="btn-ghost px-3 py-1.5 text-xs text-danger hover:bg-danger/10">
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-faint">Belum dinilai AI.</p>
+                <button onClick={() => score(selectedId)} disabled={scoringThis} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
+                  {scoringThis ? <><Spinner /> Menilai…</> : "Nilai dengan AI"}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <>
@@ -443,10 +606,15 @@ export default function TranscriptScoreClient() {
 
             {/* aksi (fixed footer) */}
             <div className="flex gap-2 border-t border-line p-3">
-              <button onClick={() => score(selectedId)} disabled={scoring} className="btn-ghost px-3 py-1.5 text-xs">
-                {scoring ? "Menilai…" : "Skor ulang"}
+              <button onClick={() => score(selectedId)} disabled={scoringThis} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
+                {scoringThis ? <><Spinner /> Menilai…</> : "Skor ulang"}
               </button>
               {isAdmin && <button onClick={() => setCorrecting(true)} className="btn-ghost px-3 py-1.5 text-xs">Koreksi</button>}
+              {isAdmin && (
+                <button onClick={() => deleteScore(selectedId)} className="btn-ghost ml-auto px-3 py-1.5 text-xs text-danger hover:bg-danger/10">
+                  Hapus
+                </button>
+              )}
             </div>
           </>
         )}
@@ -459,7 +627,29 @@ export default function TranscriptScoreClient() {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div>
           <h2 className="section-title">Transkrip Ter-skor</h2>
-          <p className="text-xs text-muted">{total} percakapan</p>
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+            <span>{total} ter-skor</span>
+            {unscoredCount > 0 && (
+              <>
+                <span className="text-faint">·</span>
+                <button
+                  onClick={() => { setUnscored(true); setFlagged(false); setStatus(""); select(""); }}
+                  className="text-warn transition hover:underline"
+                  title="Percakapan yang belum dinilai — klik untuk lihat"
+                >
+                  {unscoredCount} belum dinilai
+                </button>
+              </>
+            )}
+            {staleCount > 0 && (
+              <>
+                <span className="text-faint">·</span>
+                <span className="text-brand" title="Sudah dinilai tapi ada chat baru sesudahnya — ikut dinilai ulang saat 'Nilai semua'">
+                  {staleCount} perlu re-score
+                </span>
+              </>
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
@@ -485,6 +675,71 @@ export default function TranscriptScoreClient() {
           <TimeRangeFilter />
         </div>
       </div>
+
+      {/* ── Panel progress bulk "Nilai semua" ── */}
+      {progress && (() => {
+        const pct = progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0;
+        const done = !progress.running;
+        return (
+          <div className="rounded-xl border border-line bg-surface px-4 py-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                {done ? (
+                  <svg className="h-4 w-4 text-brand" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.5" /><path d="M5 8.2l2 2 4-4.4" />
+                  </svg>
+                ) : (
+                  <svg className="h-4 w-4 animate-spin text-brand" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
+                    <path d="M14.5 8a6.5 6.5 0 0 0-6.5-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                )}
+                {done ? "Hasil penilaian terakhir" : "Menilai semua transkrip…"}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs tabular-nums text-muted">
+                  {progress.total > 0 ? `${progress.processed}/${progress.total} · ${pct}%` : "menyiapkan…"}
+                </span>
+                {done && (
+                  <button
+                    onClick={() => setProgress(null)}
+                    className="rounded p-0.5 text-muted transition hover:bg-surface-2 hover:text-ink"
+                    aria-label="Tutup ringkasan"
+                    title="Tutup"
+                  >
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className={`h-full rounded-full bg-brand transition-all duration-500 ${progress.total === 0 && !done ? "animate-pulse" : ""}`} style={{ width: `${progress.total > 0 ? pct : 100}%` }} />
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+              <button onClick={() => reviewStatus("SCORED")} title="Lihat yang berhasil"
+                className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-brand transition hover:bg-brand/10">
+                <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5" /></svg>
+                Berhasil <span className="font-semibold tabular-nums">{progress.ok}</span>
+              </button>
+              <button onClick={() => reviewStatus("FAILED")} title="Lihat yang gagal + alasannya"
+                className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-danger transition hover:bg-danger/10">
+                <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                Gagal <span className="font-semibold tabular-nums">{progress.failed}</span>
+              </button>
+              <span className="flex items-center gap-1.5 px-1.5 py-0.5 text-muted" title="Percakapan terlalu pendek untuk dinilai (tak masuk daftar)">
+                <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M5.5 8h5" /></svg>
+                Dilewati <span className="font-semibold tabular-nums">{progress.skipped}</span>
+              </span>
+              <span className="flex items-center gap-1.5 px-1.5 py-0.5 text-faint">
+                Sisa <span className="font-semibold tabular-nums">{progress.remaining}</span>
+              </span>
+              {done && progress.failed > 0 && (
+                <span className="ml-auto text-faint">Klik Berhasil/Gagal untuk lihat detail</span>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Desktop: 3-pane (daftar | chat | nilai) — 1 frame ber-border, tinggi penuh ── */}
       <div className={`hidden overflow-hidden rounded-xl border border-line bg-surface lg:grid lg:grid-cols-[280px_minmax(0,1fr)_360px] lg:grid-rows-1 ${FRAME_H}`}>
@@ -524,6 +779,13 @@ export default function TranscriptScoreClient() {
             politeness: Number(detail.score.scores.politeness) || 0,
             resolution: Number(detail.score.scores.resolution) || 0,
           }}
+          initialReasons={{
+            helpfulness: reasons.helpfulness?.why ?? "",
+            clarity: reasons.clarity?.why ?? "",
+            politeness: reasons.politeness?.why ?? "",
+            resolution: reasons.resolution?.why ?? "",
+          }}
+          initialSummary={summary ?? ""}
           onClose={() => setCorrecting(false)}
           onSaved={() => { loadDetail(); fetchList(offset, false); }}
         />

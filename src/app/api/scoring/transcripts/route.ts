@@ -37,7 +37,13 @@ export async function GET(req: Request) {
       where: {
         type: "DIRECT",
         lastMessageAt: { gte: since, lte: until },
-        OR: [{ transcriptScore: { is: null } }, { transcriptScore: { status: { not: "SCORED" } } }],
+        // "Belum dinilai" = belum punya baris terminal sama sekali, atau masih
+        // antre. FAILED (sudah dicoba, lihat di daftar utama) & SKIPPED (terlalu
+        // pendek) DIKECUALIKAN — tak dianggap "belum dinilai".
+        OR: [
+          { transcriptScore: { is: null } },
+          { transcriptScore: { status: { in: ["PENDING", "SCORING"] } } },
+        ],
         ...botWhere,
       },
       orderBy: { lastMessageAt: "desc" },
@@ -56,13 +62,15 @@ export async function GET(req: Request) {
   }
 
   const rows = await prisma.transcriptScore.findMany({
-    where: { scoredAt: { gte: since, lte: until }, ...botWhere },
+    // SKIPPED (transkrip terlalu pendek) sengaja TIDAK ditampilkan di daftar —
+    // bikin nyampah. FAILED tetap tampil (ada badge "Gagal" + tombol coba lagi).
+    where: { scoredAt: { gte: since, lte: until }, status: { not: "SKIPPED" }, ...botWhere },
     orderBy: { scoredAt: "desc" },
     take: 1000,
   });
   const convs = await prisma.conversation.findMany({
     where: { id: { in: rows.map((r) => r.conversationId) } },
-    select: { id: true, name: true, remoteJid: true },
+    select: { id: true, name: true, remoteJid: true, lastMessageAt: true },
   });
   const convOf = new Map(convs.map((c) => [c.id, c]));
 
@@ -71,6 +79,11 @@ export async function GET(req: Request) {
     const kpis: Record<string, number> = {};
     for (const k of KPI_DIMS) kpis[k] = p[k];
     const conv = convOf.get(r.conversationId);
+    // STALE: sudah SCORED tapi ada chat baru sesudah dinilai → skor basi (perlu
+    // re-score). Koreksi manusia tak dihitung stale (dilindungi, tak di-re-score).
+    const stale =
+      r.status === "SCORED" && !p.correctedBy &&
+      conv?.lastMessageAt != null && conv.lastMessageAt > r.scoredAt;
     return {
       conversationId: r.conversationId, botId: r.botId,
       botName: nameOfBot.get(r.botId) ?? r.botId.slice(0, 8),
@@ -81,11 +94,27 @@ export async function GET(req: Request) {
       summary: p.summary ?? r.reasoning,
       failureReason: p.failureReason,
       status: r.status,
+      error: r.error, // alasan FAILED ("AI tak mengembalikan hasil") / SKIPPED ("transkrip < 2 turn")
+      stale,
       scoredAt: r.scoredAt.toISOString(),
       corrected: Boolean(p.correctedBy),
       scored: true,
       flags: kpiFlags(p),
     };
+  });
+  const staleCount = all.filter((x) => x.stale).length;
+
+  // Hitung percakapan yang BELUM dinilai (untuk header) — filter sama dgn mode unscored.
+  const unscoredCount = await prisma.conversation.count({
+    where: {
+      type: "DIRECT",
+      lastMessageAt: { gte: since, lte: until },
+      OR: [
+        { transcriptScore: { is: null } },
+        { transcriptScore: { status: { in: ["PENDING", "SCORING"] } } },
+      ],
+      ...botWhere,
+    },
   });
 
   const filtered = all.filter((x) => {
@@ -100,5 +129,7 @@ export async function GET(req: Request) {
     items: filtered.slice(offset, offset + limit),
     total: filtered.length,
     hasMore: offset + limit < filtered.length,
+    unscoredCount,
+    staleCount,
   });
 }

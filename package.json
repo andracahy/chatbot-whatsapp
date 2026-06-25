@@ -12,6 +12,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed-dummy": "tsx prisma/seed-dummy.ts",
+    "db:seed-dummy-scoring": "tsx prisma/seed-dummy-scoring.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {
