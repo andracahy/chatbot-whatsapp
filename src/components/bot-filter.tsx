@@ -58,7 +58,7 @@ export function BotFilter({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        className={`flex w-52 items-center gap-2 rounded-xl border bg-surface-2 px-3 py-2 text-sm transition-colors ${
+        className={`flex w-full items-center gap-2 rounded-xl border bg-surface-2 px-3 py-2 text-sm transition-colors ${
           open
             ? "border-brand ring-3 ring-brand-soft"
             : "border-line hover:border-line-strong"
@@ -94,7 +94,7 @@ export function BotFilter({
         <ul
           id={listId}
           role="listbox"
-          className="panel absolute right-0 z-20 mt-2 max-h-72 w-60 overflow-y-auto p-1 shadow-2xl shadow-black/40"
+          className="absolute inset-x-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface p-1 shadow-2xl shadow-black/40"
         >
           <Item
             label="Semua bot"

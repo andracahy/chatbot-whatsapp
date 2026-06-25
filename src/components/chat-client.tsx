@@ -14,7 +14,6 @@ import {
 } from "@/lib/types";
 import { useSocket } from "@/hooks/use-socket";
 import type { ReactionUpdatePayload } from "@/lib/realtime";
-import { BotFilter } from "@/components/bot-filter";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { MessageThread } from "@/components/chat/message-thread";
 import CrmCallExportModal from "@/components/chat/crm-call-export-modal";
@@ -577,7 +576,6 @@ export default function ChatClient({
         <h1 className="text-lg font-semibold tracking-tight text-ink">
           Percakapan
         </h1>
-        <BotFilter bots={bots} value={botFilter} onChange={setBotFilter} />
       </header>
 
       <div
@@ -590,7 +588,9 @@ export default function ChatClient({
           selected={selected}
           search={search}
           results={results}
+          bots={bots}
           botFilter={botFilter}
+          onBotFilterChange={setBotFilter}
           onSearch={setSearch}
           onOpen={openConversation}
           botName={botName}

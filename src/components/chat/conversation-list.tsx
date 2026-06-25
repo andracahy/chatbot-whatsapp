@@ -1,6 +1,7 @@
 "use client";
 
-import type { ConversationView } from "@/lib/types";
+import type { BotView, ConversationView } from "@/lib/types";
+import { BotFilter } from "@/components/bot-filter";
 import { ConvAvatar } from "./conv-avatar";
 import { convTitle, convPreview, fmtTime } from "./utils";
 
@@ -9,7 +10,9 @@ type Props = {
   selected: ConversationView | null;
   search: string;
   results: ConversationView[] | null;
+  bots: BotView[];
   botFilter: string;
+  onBotFilterChange: (botId: string) => void;
   onSearch: (value: string) => void;
   onOpen: (c: ConversationView) => void;
   botName: (botId: string) => string;
@@ -20,7 +23,9 @@ export function ConversationList({
   selected,
   search,
   results,
+  bots,
   botFilter,
+  onBotFilterChange,
   onSearch,
   onOpen,
   botName,
@@ -33,7 +38,8 @@ export function ConversationList({
         selected ? "hidden md:block" : "block"
       }`}
     >
-      <div className="sticky top-0 z-10 border-b border-line/70 bg-bg-soft/85 p-2.5 backdrop-blur">
+      <div className="sticky top-0 z-10 space-y-2 border-b border-line/70 bg-bg-soft/85 p-2.5 backdrop-blur">
+        <BotFilter bots={bots} value={botFilter} onChange={onBotFilterChange} />
         <div className="relative">
           <svg
             viewBox="0 0 24 24"
