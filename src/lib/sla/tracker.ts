@@ -316,40 +316,82 @@ export async function trackMessage(
       return;
     }
 
-    // OUTBOUND: tutup burst bila ada.
+    // OUTBOUND: tutup burst bila ada (balasan manusia).
     const open = pending.get(k);
     if (!open) return;
-    // Balasan lebih lama dari pesan masuk (echo riwayat lama) → bukan jawaban
-    // untuk burst ini, jangan tutup.
-    if (message.timestamp.getTime() < open.inboundAt.getTime()) return;
-    pending.delete(k);
-
-    const responseMs = Math.max(0, message.timestamp.getTime() - open.inboundAt.getTime());
-    const wh = meta?.workingHours
-      ? ({ workingHours: meta.workingHours } as { workingHours: unknown })
-      : { workingHours: null };
-    const businessHoursMs = businessHoursBetween(
-      wh as never,
-      open.inboundAt,
-      message.timestamp,
-    );
-    const withinBusinessHours = isWithinWorkingHoursAt(wh as never, open.inboundAt);
-    const { breachMs } = await getSlaThresholds();
-
-    await prisma.responseMetric.create({
-      data: {
-        botId: conversation.botId,
-        conversationId: open.conversationId,
-        inboundAt: open.inboundAt,
-        replyAt: message.timestamp,
-        responseMs,
-        businessHoursMs,
-        withinBusinessHours,
-        breached: businessHoursMs > breachMs,
-      },
-    });
+    await recordReply(conversation, meta, open, k, message.timestamp);
   } catch (err) {
     logger.error({ err }, "gagal track SLA");
+  }
+}
+
+/**
+ * Tutup burst + catat ResponseMetric. Dipakai dua jalur balasan manusia:
+ * pesan OUTBOUND (trackMessage) dan reaksi emoji dari CS (markRepliedByReaction).
+ * `replyAt` lebih lama dari pesan masuk (echo riwayat lama) → bukan jawaban untuk
+ * burst ini, jangan tutup.
+ */
+async function recordReply(
+  conversation: Conversation,
+  meta: BotMeta | undefined,
+  open: PendingBurst,
+  k: string,
+  replyAt: Date,
+): Promise<void> {
+  if (replyAt.getTime() < open.inboundAt.getTime()) return;
+  pending.delete(k);
+
+  const responseMs = Math.max(0, replyAt.getTime() - open.inboundAt.getTime());
+  const wh = meta?.workingHours
+    ? ({ workingHours: meta.workingHours } as { workingHours: unknown })
+    : { workingHours: null };
+  const businessHoursMs = businessHoursBetween(wh as never, open.inboundAt, replyAt);
+  const withinBusinessHours = isWithinWorkingHoursAt(wh as never, open.inboundAt);
+  const { breachMs } = await getSlaThresholds();
+
+  await prisma.responseMetric.create({
+    data: {
+      botId: conversation.botId,
+      conversationId: open.conversationId,
+      inboundAt: open.inboundAt,
+      replyAt,
+      responseMs,
+      businessHoursMs,
+      withinBusinessHours,
+      breached: businessHoursMs > breachMs,
+    },
+  });
+}
+
+/**
+ * Reaksi emoji dari CS/bot ke pesan customer dihitung sebagai "sudah terbalas":
+ * tutup burst pending + catat ResponseMetric (replyAt = waktu reaksi). Gate sama
+ * dengan trackMessage (DIRECT + ditangani manusia + bukan blacklist). Pemanggil
+ * memastikan reaksi berasal dari "me" dan bukan pencabutan. Tak pernah throw.
+ */
+export async function markRepliedByReaction(
+  conversationId: string,
+  reactedAt: Date,
+): Promise<void> {
+  try {
+    const conversation = await prisma.conversation
+      .findUnique({ where: { id: conversationId } })
+      .catch(() => null);
+    if (!conversation || conversation.type !== "DIRECT") return;
+
+    const k = key(conversation.botId, conversation.remoteJid);
+    const open = pending.get(k);
+    if (!open) return;
+
+    const meta = (await getBotMetaMap()).get(conversation.botId);
+    if (!isHumanHandled(meta, conversation.takenOver)) return;
+    if (await isExcluded(conversation.botId, normalizeIdentifier(conversation.remoteJid))) {
+      return;
+    }
+
+    await recordReply(conversation, meta, open, k, reactedAt);
+  } catch (err) {
+    logger.error({ err }, "gagal track SLA reaksi");
   }
 }
 

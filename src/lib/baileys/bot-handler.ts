@@ -10,7 +10,11 @@ import { markSystemSent } from "@/lib/baileys/system-origin";
 import { upgradeConversationName } from "@/lib/baileys/display-name";
 import { refreshAvatar } from "@/lib/baileys/avatar";
 import { allowAutoReply } from "@/lib/ai/rate-limit";
-import { trackMessage, reconcileAfterRevoke } from "@/lib/sla/tracker";
+import {
+  trackMessage,
+  reconcileAfterRevoke,
+  markRepliedByReaction,
+} from "@/lib/sla/tracker";
 import type { RealtimeEmitter } from "@/lib/realtime";
 import { toConversationView, toMessageView } from "@/lib/types";
 import { phoneFromJid, isNumericName } from "@/lib/phone";
@@ -90,7 +94,24 @@ export function registerMessageHandlers(
           reactionKey: reaction.key ?? key,
           emoji: reaction.text ?? "",
         });
-        if (saved) emitReactionUpdate(botId, saved);
+        if (saved) {
+          emitReactionUpdate(botId, saved);
+          // Reaksi dari CS/operator (senderJid "me", bukan pencabutan) dihitung
+          // sebagai balasan → tutup burst SLA "Belum Dibalas".
+          if (saved.senderJid === "me" && saved.emoji !== "") {
+            // senderTimestampMs sudah dalam milidetik (bisa Long) — beda dari
+            // messageTimestamp yang detik. Fallback ke waktu sekarang bila kosong.
+            const tsMs = reaction.senderTimestampMs;
+            const ms =
+              tsMs == null
+                ? NaN
+                : typeof tsMs === "object" && "toNumber" in tsMs
+                  ? tsMs.toNumber()
+                  : Number(tsMs);
+            const reactedAt = Number.isFinite(ms) ? new Date(ms) : new Date();
+            void markRepliedByReaction(saved.conversationId, reactedAt);
+          }
+        }
       } catch (err) {
         logger.error({ err, botId }, "gagal proses reaksi");
       }

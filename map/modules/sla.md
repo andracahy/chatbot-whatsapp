@@ -8,7 +8,8 @@
 - Source: `src/lib/sla/` — `tracker.ts` (inti), `monitor.ts` (loop 30s),
   `dead-air.ts`, `snapshot.ts`, `percentile.ts`.
 - Boot: `server.ts` → `rehydratePending()` lalu `startSlaMonitor(emitter)`.
-- Hook produksi metrik: `lib/baileys/bot-manager.ts` → `trackMessage()`.
+- Hook produksi metrik: `lib/baileys/bot-handler.ts` → `trackMessage()` (pesan)
+  & `markRepliedByReaction()` (reaksi emoji CS, event `messages.reaction`).
 - Jam kerja: `lib/ai/working-hours.ts` (`isWithinWorkingHoursAt`, `businessHoursBetween`).
 - API: semua `/api/sla/*` (lihat `api-routes.md`). Realtime: `realtime.ts` `emitSlaAlert`.
 
@@ -47,6 +48,13 @@
   halaman Performance (changelog 2026-06-18); UI selalu kirim `businessHours=1`. Param
   `businessHours` di `/api/sla` & `/api/sla/reply-report` tetap ada (default true) demi
   kompatibilitas, tapi tak lagi dipakai client.
+- **Reaksi emoji CS = balasan**: reaksi dari "me" (CS/operator, bukan pencabutan)
+  ke pesan customer menutup burst SLA + catat `ResponseMetric` (replyAt = waktu
+  reaksi). Reaksi datang via event `messages.reaction` (BUKAN `messages.upsert`)
+  jadi tak lewat `trackMessage` — hook terpisah di bot-handler memanggil
+  `markRepliedByReaction(conversationId, reactedAt)`. Gate sama (DIRECT +
+  human-handled + bukan blacklist). `recordReply` jadi sumber tunggal logika
+  "tutup burst + catat metric" untuk OUTBOUND maupun reaksi. (changelog 2026-06-24.)
 - **`trackMessage` routing**: OUTBOUND **apa pun type-nya** menutup burst; INBOUND
   hanya `type==="notify"` (buka burst baru). INBOUND "append" diabaikan agar resync
   riwayat tak bikin SLA palsu. Echo lama dijaga `if (message.timestamp < inboundAt) return`.

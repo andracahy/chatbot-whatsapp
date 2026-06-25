@@ -106,14 +106,19 @@ export async function persistReaction(opts: {
   targetKey: WAMessageKey;
   reactionKey: WAMessageKey;
   emoji: string;
-}): Promise<{ messageId: string; senderJid: string; emoji: string } | null> {
+}): Promise<{
+  messageId: string;
+  senderJid: string;
+  emoji: string;
+  conversationId: string;
+} | null> {
   const targetWaId = opts.targetKey.id;
   if (!targetWaId) return null;
 
   const target = await prisma.message
     .findUnique({
       where: { botId_waMessageId: { botId: opts.botId, waMessageId: targetWaId } },
-      select: { id: true },
+      select: { id: true, conversationId: true },
     })
     .catch(() => null);
   if (!target) return null;
@@ -133,7 +138,12 @@ export async function persistReaction(opts: {
     });
   }
 
-  return { messageId: target.id, senderJid, emoji };
+  return {
+    messageId: target.id,
+    senderJid,
+    emoji,
+    conversationId: target.conversationId,
+  };
 }
 
 // Nomor (PN) pengirim pesan grup. v7: participant bisa PN atau LID; PN sinkron
