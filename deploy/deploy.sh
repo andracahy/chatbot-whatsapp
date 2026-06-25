@@ -65,5 +65,5 @@ echo "==> Status:"
 $DC -f "$COMPOSE" ps
 
 echo ""
-echo "==> Selesai. Akses: http://192.168.1.11:2501"
+echo "==> Selesai. Akses: http://192.168.1.11:1501"
 echo "    Log:  $DC -f $COMPOSE logs -f --tail=50 app"

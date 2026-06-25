@@ -1,6 +1,7 @@
 # Deploy Guide — chatbot-whatsapp (Production Synology)
 
 ## Prinsip
+
 **Build di laptop, jalankan di NAS.** NAS Synology tidak meng-compile apa pun saat
 deploy (build berat → OOM → NAS hang). Laptop build image → `docker save` → SMB →
 NAS `docker load` → `up -d` (nol kompilasi).
@@ -12,12 +13,13 @@ NAS `docker load` → `up -d` (nol kompilasi).
 ```
 
 - **NAS**: Synology `192.168.1.11`, Intel x86_64 → image `linux/amd64` (default Docker Desktop Win/Intel).
-- **Akses app**: `http://192.168.1.11:2501` (1501 dipakai project lama).
+- **Akses app**: `http://192.168.1.11:1501` (1501 dipakai project lama).
 - **DB**: Postgres jalan di container (volume `pgdata`, internal — tidak expose ke host).
 
 ---
 
 ## Pertama kali (setup NAS)
+
 1. Buat folder project di NAS: `/volume1/DEV_Environment/chatbot-whatsapp`
    (mount juga ke SMB sebagai drive `Z:\chatbot-whatsapp` di laptop).
 2. Salin file ke NAS: `docker-compose.prod.yml`, folder `deploy/`, dan **`.env` PRODUCTION**.
@@ -28,7 +30,9 @@ NAS `docker load` → `up -d` (nol kompilasi).
 ---
 
 ## Deploy rutin
+
 ### 1. Di laptop
+
 ```powershell
 cd C:\Workspace\BogorCCTV\chatbot-whatsapp
 git pull
@@ -36,6 +40,7 @@ git pull
 ```
 
 ### 2. Di NAS
+
 ```bash
 ssh <user>@192.168.1.11
 cd /volume1/DEV_Environment/chatbot-whatsapp
@@ -49,18 +54,21 @@ Container start otomatis menjalankan `prisma migrate deploy` + `db seed` (admin)
 ---
 
 ## Verifikasi & troubleshooting
+
 ```bash
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f --tail=50 app
 ```
+
 - **Healthcheck** app: `GET /login` (start_period 90s untuk migrate+seed).
-- **Port bentrok**: ubah `APP_PORT` di `.env` (default 2501).
+- **Port bentrok**: ubah `APP_PORT` di `.env` (default 1501).
 - **Rollback**: image lama masih ada di laptop — re-tag, `docker save`, load di NAS.
   (Pertimbangkan tag versi `:vN` daripada `:latest` untuk rollback cepat.)
 
 ---
 
 ## Catatan env (prod vs staging)
+
 - **Production** (`.env`): dipakai `docker-compose.prod.yml` & `docker-compose.yml`.
   `.env.local` TIDAK ada di NAS → otomatis murni production.
 - **Staging** (`.env.local`): hanya lokal/dev. Lihat `docker-compose.dev.yml`

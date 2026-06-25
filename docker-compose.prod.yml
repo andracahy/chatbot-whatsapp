@@ -6,8 +6,8 @@
 #   [Laptop] deploy/build-export.ps1  → docker save → Z:\chatbot-whatsapp\deploy\images
 #   [NAS]    deploy/deploy.sh          → docker load → up -d (nol build)
 #
-# Akses setelah up:  http://192.168.1.11:2501
-#   (port 2501 dipilih karena 1501 dipakai project lama)
+# Akses setelah up:  http://192.168.1.11:1501
+#   (port 1501 dipilih karena 1501 dipakai project lama)
 #
 # Catatan:
 #   - Image `wabot-app:latest` hasil pre-build laptop. `build:` hanya dipakai
@@ -65,8 +65,8 @@ services:
       MEDIA_DIR: /app/data/media
       TZ: Asia/Jakarta
     ports:
-      # Host 2501 → container 8080. Ganti via APP_PORT di .env bila perlu.
-      - "${APP_PORT:-2501}:8080"
+      # Host 1501 → container 8080. Ganti via APP_PORT di .env bila perlu.
+      - "${APP_PORT:-1501}:8080"
     volumes:
       - media:/app/data/media
     networks:
