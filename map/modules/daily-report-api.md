@@ -15,8 +15,17 @@ Service balikkan `{ data, meta }`, TAPI route sengaja hanya kirim `result.data` 
 tapi tidak dikirim. Kolom (urut, sama persis project lama):
 `tanggal | noWhatsapp | namaKontak | botName | userMessage | botReply | takeover | penyesuaian`.
 
-Query: `date` (YYYY-MM-DD, default hari ini **WIB**) · `botId` (cuid, default semua bot).
-Boundary harian WIB dihitung manual (`Date.UTC(...) - 7 jam`), bukan lib TZ.
+Query: `date` (YYYY-MM-DD, default hari ini **WIB**) · `botId` (cuid) **ATAU** `botName`
+(default semua bot). Boundary harian WIB dihitung manual (`Date.UTC(...) - 7 jam`), bukan lib TZ.
+
+### Filter per nama bot (`botName`)
+- `resolveBotIdByName()` (di `daily-report.ts`) resolusi nama → botId. Cocok untuk N8N
+  (botId cuid susah dihafal). Mis. `?botName=sales bandung`.
+- **Normalisasi tahan-banting**: trim + collapse spasi ganda + case-insensitive →
+  `Sales Bandung` = `sales bandung` = `SALES  BANDUNG`. Spasi di URL otomatis `%20`/`+`.
+- **Nama bot TAK unik** (schema `Bot.name` bukan `@unique`) → bila kembar, balas **409**
+  + `candidates` (daftar botId), TIDAK diam-diam ambil yang pertama. Tak ketemu → **404**.
+- **Presedensi**: bila `botId` & `botName` dikirim bersama → `botId` menang (lebih spesifik).
 
 ## Pembeda AI vs Operator (kolom Takeover)
 Sumber data = tabel **`Message`** (bukan `ResponseMetric`). Pairing user↔reply

@@ -136,6 +136,40 @@ async function getExclusionSets(): Promise<{ global: Set<string>; perBot: Map<st
   return { global, perBot };
 }
 
+// Normalisasi nama bot agar pencocokan tahan-banting: buang spasi pinggir,
+// rapikan spasi ganda jadi tunggal, samakan huruf besar/kecil. "Sales  Bandung"
+// dan "sales bandung" → identik.
+function normalizeBotName(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Resolusi nama bot → botId (case-insensitive, spasi-toleran) untuk param API.
+ * Nama bot TIDAK unik di schema → kembalikan error bila kembar (jangan diam-diam
+ * ambil yang pertama). Sukses: `{ botId }`. Gagal: `{ error, status, candidates? }`.
+ */
+export async function resolveBotIdByName(
+  rawName: string,
+): Promise<{ botId: string } | { error: string; status: number; candidates?: string[] }> {
+  const target = normalizeBotName(rawName);
+  if (!target) return { error: "Nama bot kosong", status: 400 };
+
+  const bots = await prisma.bot.findMany({ select: { id: true, name: true } });
+  const matches = bots.filter((b) => normalizeBotName(b.name) === target);
+
+  if (matches.length === 0) {
+    return { error: `Bot dengan nama "${rawName}" tidak ditemukan`, status: 404 };
+  }
+  if (matches.length > 1) {
+    return {
+      error: `Nama "${rawName}" cocok ke ${matches.length} bot. Pakai botId untuk membedakan.`,
+      status: 409,
+      candidates: matches.map((m) => m.id),
+    };
+  }
+  return { botId: matches[0].id };
+}
+
 /** Generate laporan harian. dateStr=YYYY-MM-DD (default hari ini WIB), botId opsional. */
 export async function generateDailyReport(
   dateStr?: string,
