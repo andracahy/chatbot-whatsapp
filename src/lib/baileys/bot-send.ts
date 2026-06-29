@@ -3,17 +3,39 @@ import { prisma } from "@/lib/db";
 import { avatarStale, refreshAvatar } from "@/lib/baileys/avatar";
 import { markOperatorSent } from "@/lib/baileys/operator-origin";
 
-/** Kirim pesan teks (balas manual dari dashboard). */
+/**
+ * Kirim pesan teks. Default `asOperator=true` (balas manual dashboard → ditandai
+ * untuk kolom Takeover laporan). Set `asOperator=false` untuk kiriman non-operator
+ * (mis. dari N8N) supaya tetap dihitung sebagai Bot Reply, bukan Takeover.
+ */
 export async function sendText(
   sockets: Map<string, WASocket>,
   botId: string,
   toJid: string,
   text: string,
+  opts?: { asOperator?: boolean },
 ): Promise<void> {
   const sock = sockets.get(botId);
   if (!sock) throw new Error("Bot tidak online");
   const sent = await sock.sendMessage(toJid, { text });
-  markOperatorSent(sent?.key?.id); // operator → tandai untuk kolom Takeover
+  if (opts?.asOperator !== false) markOperatorSent(sent?.key?.id);
+}
+
+/**
+ * Cek apakah nomor terdaftar di WhatsApp. `phone` = digit dengan kode negara
+ * (mis. "628123..."). Mengembalikan JID kanonik untuk dikirimi, atau null bila
+ * tidak terdaftar. Throw bila bot tidak online.
+ */
+export async function checkOnWhatsApp(
+  sockets: Map<string, WASocket>,
+  botId: string,
+  phone: string,
+): Promise<string | null> {
+  const sock = sockets.get(botId);
+  if (!sock) throw new Error("Bot tidak online");
+  const results = await sock.onWhatsApp(phone);
+  const hit = results?.find((r) => r.exists);
+  return hit?.jid ?? null;
 }
 
 /** Kirim media manual dari dashboard. Echo balik via upsert -> tercatat. */

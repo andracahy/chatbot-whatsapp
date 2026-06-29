@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
+import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { EmptyState, scoreTone } from "@/components/charts";
 import { TimeRangeFilter, AgentFilter, rangeQuery } from "@/components/perf/filters";
@@ -406,14 +407,30 @@ export default function TranscriptScoreClient() {
       <div className="flex h-full items-center justify-center"><EmptyState label="Memuat…" /></div>
     ) : (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="border-b border-line px-4 py-2.5">
-          <h3 className="truncate text-[15px] font-semibold text-ink">
-            {detail.conversation.name ?? `+${jidUser(detail.conversation.remoteJid)}`}
-          </h3>
-          <p className="mt-0.5 truncate text-[11px] text-faint">
-            {detail.turns.length} pesan
-            {hasOutcome ? ` · ${OUTCOME_LABEL[dOutcome] ?? dOutcome}` : ""}
-          </p>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+          <div className="min-w-0">
+            <h3 className="truncate text-[15px] font-semibold text-ink">
+              {detail.conversation.name ?? `+${jidUser(detail.conversation.remoteJid)}`}
+            </h3>
+            <p className="mt-0.5 truncate text-[11px] text-faint">
+              {detail.turns.length} pesan
+              {hasOutcome ? ` · ${OUTCOME_LABEL[dOutcome] ?? dOutcome}` : ""}
+            </p>
+          </div>
+          {/* Buka percakapan ini di halaman chat (tab baru → review transkrip tak hilang). */}
+          <Link
+            href={`/dashboard/chat?c=${selectedId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Buka percakapan di halaman chat"
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-ink"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M6 3H3.5v9.5H13V10" />
+              <path d="M9 3h4v4M13 3l-6 6" />
+            </svg>
+            Buka chat
+          </Link>
         </div>
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           {detail.turns.length === 0 ? (

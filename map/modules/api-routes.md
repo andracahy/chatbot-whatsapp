@@ -88,6 +88,14 @@
 - `GET /scoring/transcripts/[conversationId]` → detail `{ score, conversation, messages[] }` (RBAC botIdFilterFor; 500 pesan terakhir).
 - `DELETE /scoring/transcripts/[conversationId]` (admin) → hapus baris skor (buang gagal/0); percakapan kembali "belum dinilai". Tulis `AiActionLog` (`score.delete`).
 
+### messages (kirim eksternal / N8N)
+- `POST /messages/send` `{ bot|botId, nomor, pesan }` → kirim pesan WA dari N8N.
+  Auth **`CRON_API_KEY`** (`X-API-Key`/`?apiKey=`), pola sama `reports/daily`.
+  `bot`(nama)→botId via `resolveBotIdByName` (botId menang); `nomor` dinormalisasi
+  `62<nsn>` + dicek `checkOnWhatsApp` (pakai JID kanonik hasilnya). Tidak online →
+  503, nomor tak terdaftar → 404, gagal kirim → 502. Dikirim `asOperator=false` →
+  dihitung **Bot Reply**, bukan Takeover (lihat `daily-report-api.md`).
+
 ### insights (L5 proaktif) — lihat `modules/insights.md`
 - `POST /insights/run` (dual-auth admin/X-API-Key) → `runInsightDetection()` (deterministik + narasi AI).
 - `GET /insights?state=OPEN|ACK|ALL` (RBAC botFilter; insight botId null = lintas-bot).

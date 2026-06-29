@@ -2,12 +2,13 @@
 
 > **Tanggung jawab**: Ukur kecepatan balasan **MANUSIA**, antrian "Belum Dibalas"
 > realtime, deteksi percakapan terbengkalai, dan rollup performa harian.
-> **Last updated**: 2026-06-24
+> **Last updated**: 2026-06-26 (koreksi drift: boot fresh-start, bukan rehydrate)
 
 ## Lokasi
 - Source: `src/lib/sla/` — `tracker.ts` (inti), `monitor.ts` (loop 30s),
   `dead-air.ts`, `snapshot.ts`, `percentile.ts`.
-- Boot: `server.ts` → `rehydratePending()` lalu `startSlaMonitor(emitter)`.
+- Boot: `server.ts` → `startSlaMonitor(emitter)`. **TIDAK** memanggil `rehydratePending()`
+  (sengaja fresh-start, lihat "Perilaku saat restart" di bawah).
 - Hook produksi metrik: `lib/baileys/bot-handler.ts` → `trackMessage()` (pesan)
   & `markRepliedByReaction()` (reaksi emoji CS, event `messages.reaction`).
 - Jam kerja: `lib/ai/working-hours.ts` (`isWithinWorkingHoursAt`, `businessHoursBetween`).
@@ -18,7 +19,7 @@
 |---|---|---|
 | `trackMessage(conversation, message)` | fn (tak throw) | bot-manager saat pesan live |
 | `reconcileAfterRevoke(conversation)` | fn → bool (tak throw) | bot-handler saat pesan ditarik |
-| `rehydratePending()` | fn → count | server.ts boot |
+| `rehydratePending()` | fn → count | **TIDAK dipakai lagi** (ada di tracker, tak dipanggil; lihat "Perilaku saat restart") |
 | `getPendingSnapshot(botIds?)` | fn → `PendingBurst[]` | monitor |
 | `getPendingView(botIds?)` | fn → `SlaPendingItem[]` (elapsedMs jam-kerja + `ticking`) | `/api/sla/pending` |
 | `markEmitted(convId, tier)` | fn | monitor (idempotensi alert) |
@@ -62,9 +63,19 @@
 - **Monitor 30s** (`startSlaMonitor`): per burst hitung elapsed business-hours →
   emit `sla:alert` warning/breach (sekali per tier via `emitted*` flag) → `evictStale`
   (>24h) → tiap 15m `sweepDeadAir` → ganti hari WIB `buildDailySnapshots`.
-- **`rehydratePending` saat boot**: in-memory burst hilang saat restart → scan DB
-  (DIRECT, human-handled, 24h terakhir, pesan terakhir INBOUND) → rebuild. Dijalankan
-  SEBELUM monitor agar tick tidak jalan di state kosong.
+- **Perilaku saat restart (FRESH-START, bukan rehydrate)**: `server.ts` SENGAJA
+  **tidak** memanggil `rehydratePending()` saat boot — pending Map mulai KOSONG.
+  Alasan: saat app down, balasan agent (mis. dari HP) belum ter-sync dari WhatsApp,
+  jadi rehydrate akan menandai chat yang SUDAH dibalas sebagai "menunggu balasan"
+  (false pending). Konsekuensi: tab "Belum Dibalas" kosong pasca-restart sampai ada
+  pesan masuk BARU; burst lama tak dibangun ulang. `rehydratePending()` masih ada di
+  `tracker.ts` tapi tak dipanggil dari mana pun (changelog "SLA auto-reset saat up").
+  Riwayat metrik & dead-air tetap dari DB (tak terpengaruh).
+- **Dead-air sweep PERTAMA ditunda ~1 menit** pasca-boot (`DEAD_AIR_BOOT_DELAY_MS`,
+  default 60_000ms, override via env `SLA_DEAD_AIR_BOOT_DELAY_MS`). `monitor.ts` mundurkan
+  `lastDeadAirAt` agar syarat sweep baru terpenuhi setelah boot-delay. Beri jeda bot
+  reconnect & sync riwayat agar chat yang dibalas saat down tak ke-flag dead-air palsu.
+  Interval rutin tetap 15 mnt. Tick monitor sendiri jalan tiap 30s sejak boot.
 - **Cache config 60s** (`getBotMetaMap`, `getExclusions`, `getSlaThresholds`) agar
   tiap tick tak query DB; mutasi via dashboard panggil `invalidate*`.
 - **Counter live tanpa divergensi**: `getPendingView` kirim `elapsedMs` jam-kerja
@@ -93,8 +104,9 @@
 ## Area Berisiko
 - `globalThis.slaPending`: setiap perubahan struktur burst harus konsisten di
   penulis (bot-manager) DAN pembaca (route pending). Uji lintas-instance.
-- State pending hanya in-memory → hilang saat crash; pulih hanya via `rehydratePending`
-  di boot berikutnya. Untuk MVP cukup; produksi besar butuh durable queue.
+- State pending hanya in-memory → hilang saat crash/restart dan **TIDAK dipulihkan**
+  (fresh-start by-design, lihat "Perilaku saat restart"). Untuk MVP cukup; produksi
+  besar butuh durable queue.
 - `businessHoursBetween` per-menit: ratusan burst × tick 30s bisa berat → awasi latensi.
 - `markEmitted("breach")` men-set warning juga (breach = sudah lewat warning) — warning
   tak terkirim terpisah bila langsung breach. Ini perilaku yang diharapkan.

@@ -2,6 +2,55 @@
 
 ---
 
+## 2026-06-26 — Koreksi drift `sla.md`: boot fresh-start (bukan rehydrate)
+
+- **Temuan** (saat menjawab "apa yang block SLA pasca-restart"): `sla.md` masih
+  mendokumentasikan boot memanggil `rehydratePending()`, padahal `server.ts:86-91`
+  sudah **menghapusnya** (fresh-start, by-design) sejak changelog "SLA auto-reset
+  saat up". `rehydratePending()` masih ada di `tracker.ts` tapi tak dipanggil.
+- **Yang "block" SLA beberapa menit pasca-restart (semua by-design, bukan bug)**:
+  1. Pending Map mulai **kosong** (fresh-start) → "Belum Dibalas" sepi sampai ada
+     pesan masuk BARU; burst lama tak dibangun ulang.
+  2. **Dead-air sweep pertama ditunda ~1 mnt** (`DEAD_AIR_BOOT_DELAY_MS`, env
+     `SLA_DEAD_AIR_BOOT_DELAY_MS`) — beri jeda bot reconnect & sync riwayat.
+  3. Implisit: tracking butuh bot Baileys connected (per cutover, bot perlu QR ulang).
+- **Diperbaiki** `sla.md`: baris Boot, tabel interface `rehydratePending`, bagian
+  "Perilaku saat restart" (gabungan fresh-start + dead-air boot-delay), Area Berisiko.
+
+---
+
+## 2026-06-26 — Endpoint kirim pesan untuk N8N (`POST /api/messages/send`)
+
+- **Kebutuhan**: N8N perlu mengirim pesan WA tanpa login flow & tanpa percakapan
+  yang sudah ada (endpoint lama `conversations/[id]/send` pakai sesi + butuh `conv`).
+- **Endpoint baru** `POST /api/messages/send` body `{ bot|botId, nomor, pesan }`:
+  - Auth: **`CRON_API_KEY`** (header `X-API-Key` atau `?apiKey=`) — pola sama persis
+    `reports/daily`. Fail-closed bila key kosong (500).
+  - `bot` (nama) → botId via `resolveBotIdByName()` (reuse dari `daily-report.ts`;
+    teruskan 404/409+candidates). `botId` menang bila keduanya dikirim.
+  - `nomor` → `nationalSignificant()` (`phone.ts`) → `62<nsn>`; `checkOnWhatsApp()`
+    cek terdaftar → pakai **JID kanonik** hasil `onWhatsApp` (bukan rakit sendiri).
+    Tidak terdaftar → 404. Bot tidak online → 503.
+- **Tag laporan**: dikirim `asOperator=false` → masuk kolom **Bot Reply**, BUKAN
+  Takeover. `sendText` (`bot-send.ts`) kini punya opsi `{ asOperator?: boolean }`
+  (default true, jadi caller dashboard tak berubah). `markOperatorSent` hanya jalan
+  bila `asOperator !== false`.
+- **Baru di engine**: `bot-send.checkOnWhatsApp()` + `BotManager.checkOnWhatsApp()`.
+- `tsc --noEmit` bersih. Lihat `modules/api-routes.md` (bagian `messages`).
+
+---
+
+## 2026-06-25 — Transkrip: tombol "Buka chat" ke halaman percakapan
+
+- **Kebutuhan**: dari pane detail transkrip tak ada jalan langsung ke percakapan
+  aslinya untuk konteks/balas.
+- **Fix** (`transcript-score-client.tsx`): tombol "Buka chat" di header pane tengah →
+  `Link` ke `/dashboard/chat?c=<conversationId>` (mekanisme auto-open `?c=` yang sudah
+  ada di `chat-client.tsx`). Buka di tab baru (`target=_blank`) agar review transkrip
+  tak hilang. Tanpa route baru. `tsc --noEmit` bersih.
+
+---
+
 ## 2026-06-25 — Koreksi skor: bisa edit alasan & ringkasan
 
 - **Kebutuhan**: dialog Koreksi cuma ubah angka → teks alasan/ringkasan tetap dari AI

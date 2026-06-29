@@ -262,8 +262,18 @@ export class BotManager {
 
   // --- Delegasi ke bot-send.ts ---
 
-  async sendText(botId: string, toJid: string, text: string): Promise<void> {
-    return send.sendText(this.sockets, botId, toJid, text);
+  async sendText(
+    botId: string,
+    toJid: string,
+    text: string,
+    opts?: { asOperator?: boolean },
+  ): Promise<void> {
+    return send.sendText(this.sockets, botId, toJid, text, opts);
+  }
+
+  /** Cek nomor terdaftar di WA → JID kanonik, atau null bila tidak ada. */
+  async checkOnWhatsApp(botId: string, phone: string): Promise<string | null> {
+    return send.checkOnWhatsApp(this.sockets, botId, phone);
   }
 
   async sendMedia(
